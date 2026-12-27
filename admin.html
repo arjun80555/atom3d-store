@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Store Admin — ATOM3D (Free Manager)</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/admin.css?v=atom3d-gta6" />
+</head>
+<body>
+  <!-- Password Lock Screen (Server-verified on Netlify; blocks unauthorized visitors from viewing admin controls) -->
+  <div class="adm-lock-screen" id="admLockScreen">
+    <div class="adm-lock-card">
+      <span class="adm-mark adm-lock-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+          <path d="M14 2.5L25 8.8V19.2L14 25.5L3 19.2V8.8L14 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M3 8.8L14 15.1L25 8.8" stroke="#FF4D8D" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M14 15.1V25.5" stroke="currentColor" stroke-width="2"/>
+          <circle cx="14" cy="14" r="2.6" fill="#2DE2E6"/>
+        </svg>
+      </span>
+      <h1>ATOM3D Admin</h1>
+      <p id="admLockSubtitle">Checking connection security...</p>
+
+      <form id="admLockForm" hidden>
+        <div class="field" style="text-align:left;">
+          <label for="admLoginPwd">Admin Password</label>
+          <input type="password" id="admLoginPwd" class="input" placeholder="Enter your ADMIN_PASSWORD" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="admUnlockBtn">Unlock Admin Panel</button>
+        <p class="cloud-status error" id="admLockErr" hidden></p>
+      </form>
+
+      <div id="admLocalGate" hidden>
+        <div class="adm-local-note">
+          Running in <strong>Local Preview Mode</strong> (on your computer only — no public Netlify server attached).
+          Once deployed to Netlify with <code>ADMIN_PASSWORD</code> set, this screen requires your real server-verified password.
+        </div>
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="admLocalEnterBtn">Open Local Preview</button>
+      </div>
+
+      <a href="index.html" class="adm-back-link">&larr; Back to ATOM3D Store</a>
+    </div>
+  </div>
+
+  <div id="admAppShell" hidden>
+  <header class="adm-header">
+    <div class="adm-container adm-header-inner">
+      <div class="adm-brand">
+        <span class="adm-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+            <path d="M14 2.5L25 8.8V19.2L14 25.5L3 19.2V8.8L14 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M3 8.8L14 15.1L25 8.8" stroke="#FF4D8D" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M14 15.1V25.5" stroke="currentColor" stroke-width="2"/>
+            <circle cx="14" cy="14" r="2.6" fill="#2DE2E6"/>
+          </svg>
+        </span>
+        <div>
+          <strong>Store Admin</strong>
+          <small id="admStoreLabel">ATOM3D</small>
+        </div>
+      </div>
+
+      <div class="adm-header-right">
+        <span class="adm-mode-pill" id="admModePill">Local Preview</span>
+        <button type="button" class="btn btn-outline btn-sm" id="admLogoutBtn">Lock</button>
+        <a href="index.html" class="btn btn-outline btn-sm">View Store &rarr;</a>
+      </div>
+    </div>
+
+    <nav class="adm-tabs-wrap" aria-label="Admin sections">
+      <div class="adm-container adm-tabs">
+        <button type="button" class="adm-tab active" data-tab="products">Products <span id="tabCountProducts">0</span></button>
+        <button type="button" class="adm-tab" data-tab="coupons">Coupons <span id="tabCountCoupons">0</span></button>
+        <button type="button" class="adm-tab" data-tab="settings">Settings &amp; Fees</button>
+        <button type="button" class="adm-tab" data-tab="orders">Orders <span id="tabCountOrders">0</span></button>
+        <button type="button" class="adm-tab adm-tab-publish" data-tab="publish">Publish Free</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="adm-container adm-main">
+    <!-- Status Banner -->
+    <div class="adm-notice" id="admNotice">
+      <div>
+        <strong>₹0 Free Store Manager:</strong> Every edit saves immediately for live preview in your storefront (<a href="index.html">index.html</a>). Use the <strong>Publish Free</strong> tab to push changes live to all customers on Netlify!
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="quickPublishJumpBtn">Publish Changes</button>
+    </div>
+
+    <!-- TAB 1: PRODUCTS -->
+    <section class="adm-panel" id="panel-products">
+      <div class="panel-head">
+        <div>
+          <h1>Products &amp; Prices</h1>
+          <p>Change selling price &amp; MRP discount inline, or add, edit, and remove products.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="addProductBtn">+ Add Product</button>
+      </div>
+
+      <div class="toolbar">
+        <input type="search" id="admProdSearch" class="input" placeholder="Search products by name or category..." />
+        <select id="admCatFilter" class="input select-fit"></select>
+      </div>
+
+      <div class="prod-list" id="admProdList"></div>
+    </section>
+
+    <!-- TAB 2: COUPONS -->
+    <section class="adm-panel" id="panel-coupons" hidden>
+      <div class="panel-head">
+        <div>
+          <h1>Coupon Codes</h1>
+          <p>Create percentage discounts, flat ₹ off coupons, or free shipping codes.</p>
+        </div>
+      </div>
+
+      <form class="adm-card form-grid-card" id="addCouponForm">
+        <h3>Add New Coupon</h3>
+        <div class="grid-4">
+          <div class="field">
+            <label for="cCode">Coupon Code *</label>
+            <input type="text" id="cCode" class="input upper" placeholder="e.g. DIWALI20" required />
+          </div>
+          <div class="field">
+            <label for="cType">Discount Type</label>
+            <select id="cType" class="input">
+              <option value="percent">Percent Off (%)</option>
+              <option value="flat">Flat Off (₹)</option>
+              <option value="shipping">Free Shipping</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cValue">Value (% or ₹)</label>
+            <input type="number" id="cValue" class="input" min="0" value="15" />
+          </div>
+          <div class="field">
+            <label for="cMin">Min Order (₹)</label>
+            <input type="number" id="cMin" class="input" min="0" value="499" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="cScope">Apply Coupon To</label>
+          <select id="cScope" class="input">
+            <option value="all">Entire Cart (All Products)</option>
+            <option value="specific">Specific Product(s) Only (when in basket)</option>
+          </select>
+        </div>
+        <div class="field" id="cProductsWrap" hidden>
+          <label>Select Product(s) Eligible for This Coupon</label>
+          <div class="coupon-prod-grid" id="cProductsChecklist"></div>
+        </div>
+        <div class="row-end">
+          <input type="text" id="cLabel" class="input flex-1" placeholder="Short label shown in cart (auto-generated if blank)" />
+          <button type="submit" class="btn btn-primary">+ Save Coupon</button>
+        </div>
+      </form>
+
+      <div class="coupon-list" id="admCouponList"></div>
+    </section>
+
+    <!-- TAB 3: SETTINGS & FEES -->
+    <section class="adm-panel" id="panel-settings" hidden>
+      <div class="panel-head">
+        <div>
+          <h1>Store Settings, Shipping &amp; COD Fee</h1>
+          <p>Update your UPI ID, WhatsApp number, ₹50 COD advance fee, and delivery charges.</p>
+        </div>
+      </div>
+
+      <form class="adm-card" id="settingsForm">
+        <div class="grid-2">
+          <div class="field">
+            <label for="sBusinessName">Business Name</label>
+            <input type="text" id="sBusinessName" class="input" required />
+          </div>
+          <div class="field">
+            <label for="sCityState">Workshop City, State</label>
+            <input type="text" id="sCityState" class="input" />
+          </div>
+          <div class="field">
+            <label for="sTagline">Tagline</label>
+            <input type="text" id="sTagline" class="input" />
+          </div>
+          <div class="field">
+            <label for="sDispatchNote">Dispatch Timeline Note</label>
+            <input type="text" id="sDispatchNote" class="input" />
+          </div>
+        </div>
+
+        <hr class="sep" />
+        <h3 class="sub-h">Payments, COD &amp; Shipping (₹)</h3>
+        <div class="grid-3">
+          <div class="field">
+            <label for="sCodAdvance">COD Advance Fee (₹)</label>
+            <input type="number" id="sCodAdvance" class="input" min="0" />
+          </div>
+          <div class="field">
+            <label for="sFreeShip">Free Shipping Above (₹)</label>
+            <input type="number" id="sFreeShip" class="input" min="0" />
+          </div>
+          <div class="field">
+            <label for="sShipFee">Standard Shipping Fee (₹)</label>
+            <input type="number" id="sShipFee" class="input" min="0" />
+          </div>
+          <div class="field">
+            <label for="sUpiId">Business UPI ID</label>
+            <input type="text" id="sUpiId" class="input mono" placeholder="yourname@okhdfcbank" />
+          </div>
+          <div class="field">
+            <label for="sUpiName">UPI Payee Name</label>
+            <input type="text" id="sUpiName" class="input" />
+          </div>
+          <div class="field">
+            <label for="sQrPath">Custom QR Image Path (optional)</label>
+            <input type="text" id="sQrPath" class="input" placeholder="assets/my-upi-qr.png" />
+          </div>
+        </div>
+
+        <hr class="sep" />
+        <h3 class="sub-h">Contact &amp; WhatsApp</h3>
+        <div class="grid-3">
+          <div class="field">
+            <label for="sWhatsapp">WhatsApp Number (digits, with 91)</label>
+            <input type="text" id="sWhatsapp" class="input mono" placeholder="919876543210" />
+          </div>
+          <div class="field">
+            <label for="sPhone">Display Phone Number</label>
+            <input type="text" id="sPhone" class="input" />
+          </div>
+          <div class="field">
+            <label for="sEmail">Support Email</label>
+            <input type="email" id="sEmail" class="input" />
+          </div>
+        </div>
+
+        <div class="row-end mt-16">
+          <button type="submit" class="btn btn-primary btn-lg">Save Settings</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- TAB 4: ORDERS -->
+    <section class="adm-panel" id="panel-orders" hidden>
+      <div class="panel-head">
+        <div>
+          <h1>Orders, Payment Verification &amp; Tracking</h1>
+          <p>Mark payments verified, update progress step, and attach a clickable courier tracking link for each order. Then click <strong>Publish Free</strong> to push live to customers.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="toggleAddOrderBtn">+ Add Order Manually</button>
+      </div>
+
+      <!-- Manual Order Entry (for orders received on WhatsApp from customers' phones) -->
+      <form class="adm-card" id="addOrderForm" hidden>
+        <h3>Add / Update Customer Order (from WhatsApp)</h3>
+        <div class="grid-3">
+          <div class="field">
+            <label for="oId">Order ID *</label>
+            <input type="text" id="oId" class="input upper" placeholder="e.g. A3D-2026-8301" required />
+          </div>
+          <div class="field">
+            <label for="oCustomer">Customer Name *</label>
+            <input type="text" id="oCustomer" class="input" placeholder="e.g. Karthik R" required />
+          </div>
+          <div class="field">
+            <label for="oCity">City / State</label>
+            <input type="text" id="oCity" class="input" placeholder="e.g. Chennai, Tamil Nadu" />
+          </div>
+        </div>
+        <div class="grid-4">
+          <div class="field">
+            <label for="oMethod">Payment Mode</label>
+            <select id="oMethod" class="input">
+              <option value="prepaid">Direct Full Payment (UPI)</option>
+              <option value="cod">COD (₹50 Advance)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="oTotal">Order Total (₹)</label>
+            <input type="number" id="oTotal" class="input" min="0" value="699" />
+          </div>
+          <div class="field">
+            <label for="oUtr">UPI Reference Number</label>
+            <input type="text" id="oUtr" class="input mono" placeholder="e.g. 635912840519" />
+          </div>
+          <div class="field">
+            <label for="oStatus">Initial Status</label>
+            <select id="oStatus" class="input">
+              <option value="0">1. Order Placed</option>
+              <option value="1" selected>2. Payment Verified</option>
+              <option value="2">3. 3D Printing in Studio</option>
+              <option value="3">4. Quality Check &amp; Packing</option>
+              <option value="4">5. Shipped via Courier</option>
+              <option value="5">6. Delivered</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="oItems">Items Summary</label>
+          <input type="text" id="oItems" class="input" placeholder="e.g. 1x Minimalist Headphone Stand (Matte Black)" />
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="oCourier">Courier Name (optional)</label>
+            <input type="text" id="oCourier" class="input" placeholder="e.g. Delhivery, DTDC, India Post" />
+          </div>
+          <div class="field">
+            <label for="oTrackNum">Tracking ID / AWB (optional)</label>
+            <input type="text" id="oTrackNum" class="input mono" placeholder="e.g. DLV984512004" />
+          </div>
+          <div class="field">
+            <label for="oTrackUrl">Shipment Tracking Link (optional)</label>
+            <input type="url" id="oTrackUrl" class="input" placeholder="https://www.delhivery.com/track/..." />
+          </div>
+        </div>
+        <div class="row-end">
+          <button type="button" class="btn btn-outline btn-sm" id="cancelAddOrderBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">+ Save Order</button>
+        </div>
+      </form>
+
+      <div class="order-list" id="admOrderList"></div>
+    </section>
+
+    <!-- TAB 5: PUBLISH FREE -->
+    <section class="adm-panel" id="panel-publish" hidden>
+      <div class="panel-head">
+        <div>
+          <h1>Publish Changes for ₹0 / Month</h1>
+          <p>Two 100% free ways to make your edits live for every customer on Netlify.</p>
+        </div>
+      </div>
+
+      <div class="publish-grid">
+        <!-- Option A: Netlify Blobs Live Cloud Sync -->
+        <div class="adm-card pub-card featured">
+          <span class="badge-pill primary">OPTION 1 &bull; INSTANT LIVE SYNC</span>
+          <h2>Save Directly to Netlify (Free Tier)</h2>
+          <p>Updates prices, discounts, coupons, and products <strong>instantly for all visitors</strong> without redeploying.</p>
+
+          <div class="field">
+            <label for="cloudAdminPwd">Admin Password (<code>ADMIN_PASSWORD</code> env var on Netlify)</label>
+            <input type="password" id="cloudAdminPwd" class="input" placeholder="Enter your Netlify ADMIN_PASSWORD" />
+          </div>
+          <button type="button" class="btn btn-primary btn-block" id="cloudSaveBtn">Save Live to Netlify Blobs</button>
+          <p class="cloud-status" id="cloudStatus" hidden></p>
+
+          <details class="setup-details">
+            <summary>One-time 2-minute free setup on Netlify</summary>
+            <ol>
+              <li>Deploy this folder to Netlify (already includes <code>netlify.toml</code>, <code>package.json</code>, and <code>netlify/functions/store.mjs</code>).</li>
+              <li>Open <strong>Netlify Dashboard &rarr; Site configuration &rarr; Environment variables</strong>.</li>
+              <li>Add variable <code>ADMIN_PASSWORD</code> with a strong secret password (scope: <strong>Functions</strong>).</li>
+              <li>Trigger one redeploy — then you can save live from your phone anytime!</li>
+            </ol>
+          </details>
+        </div>
+
+        <!-- Option B: Static File Export -->
+        <div class="adm-card pub-card">
+          <span class="badge-pill">OPTION 2 &bull; ZERO BACKEND</span>
+          <h2>Download Updated Store Files</h2>
+          <p>Works even on simple drag-and-drop hosting or GitHub Pages — <strong>₹0 forever, no server needed</strong>.</p>
+
+          <div class="export-btns">
+            <button type="button" class="btn btn-dark btn-block" id="downloadProductsBtn">Download products.js</button>
+            <button type="button" class="btn btn-dark btn-block" id="downloadConfigBtn">Download config.js</button>
+          </div>
+
+          <ol class="simple-steps">
+            <li>Replace <code>js/products.js</code> and <code>js/config.js</code> in your project folder.</li>
+            <li>Commit to GitHub (auto-updates Netlify in ~15 sec) or drag the folder to Netlify Drop.</li>
+          </ol>
+
+          <hr class="sep" />
+          <button type="button" class="btn btn-danger-outline btn-sm btn-block" id="resetDefaultsBtn">Reset Local Edits to Original Files</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Product Modal -->
+  <div class="modal-backdrop" id="prodModal" role="dialog" aria-modal="true" aria-labelledby="prodModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="prodModalTitle">Add Product</h2>
+        <button type="button" class="icon-close" id="closeProdModalBtn" aria-label="Close">&times;</button>
+      </div>
+
+      <form id="prodForm" class="modal-body">
+        <input type="hidden" id="pEditIdx" />
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="pName">Product Name *</label>
+            <input type="text" id="pName" class="input" required placeholder="e.g., Spiral Vase Lamp" />
+          </div>
+          <div class="field">
+            <label for="pCategory">Category *</label>
+            <select id="pCategory" class="input"></select>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="pPrice">Selling Price (₹) *</label>
+            <input type="number" id="pPrice" class="input" min="1" required />
+          </div>
+          <div class="field">
+            <label for="pMrp">Original MRP (₹)</label>
+            <input type="number" id="pMrp" class="input" min="0" />
+            <small class="hint" id="pDiscountPreview"></small>
+          </div>
+          <div class="field">
+            <label for="pDispatch">Dispatch (hrs)</label>
+            <input type="number" id="pDispatch" class="input" min="1" value="24" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="pMaterial">Material</label>
+            <input type="text" id="pMaterial" class="input" placeholder="e.g., Matte PLA+" />
+          </div>
+          <div class="field">
+            <label for="pBadge">Badge Label (optional)</label>
+            <input type="text" id="pBadge" class="input" placeholder="e.g., New, Best Seller, Under ₹300" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="pImage">Product Image Path / URL</label>
+          <div class="row-gap">
+            <input type="text" id="pImage" class="input flex-1" placeholder="assets/prod-lamp.jpg or https://..." />
+            <label class="btn btn-outline btn-sm upload-lbl">
+              Upload Photo
+              <input type="file" id="pImageFile" accept="image/*" hidden />
+            </label>
+          </div>
+          <small class="hint">Tip: Uploading a photo resizes it cleanly for fast preview. For static hosting, placing images in <code>assets/</code> keeps files tiny.</small>
+        </div>
+
+        <div class="field">
+          <label for="pDesc">Description</label>
+          <textarea id="pDesc" class="input textarea" rows="3" placeholder="Short, clear description of the 3D print..."></textarea>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="pColors">Colors (comma-separated)</label>
+            <input type="text" id="pColors" class="input" placeholder="Matte Black, Arctic White, Signal Orange" />
+          </div>
+          <div class="field">
+            <label for="pSizes">Sizes &amp; Price Delta (e.g. <code>Small:-100, Medium:0, Large:200</code>)</label>
+            <input type="text" id="pSizes" class="input" placeholder="Standard:0, Large:200" />
+          </div>
+        </div>
+
+        <label class="check-line">
+          <input type="checkbox" id="pCustomizable" />
+          <span>Allow customer custom text / personalization note</span>
+        </label>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" id="cancelProdModalBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-lg">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  </div><!-- /#admAppShell -->
+
+  <div class="toast-wrap" id="admToastWrap" aria-live="polite"></div>
+
+  <script src="js/config.js?v=atom3d-gta6"></script>
+  <script src="js/products.js?v=atom3d-gta6"></script>
+  <script src="js/admin.js?v=atom3d-gta6"></script>
+</body>
+</html>

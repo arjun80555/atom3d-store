@@ -1,0 +1,9 @@
+{
+  "name": "atom3d-storefront",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free-tier 3D printing e-commerce storefront with optional Netlify Blobs live admin sync.",
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}

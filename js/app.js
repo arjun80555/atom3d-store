@@ -1,0 +1,1922 @@
+/**
+ * LayerCraft Studio — Storefront Application Logic
+ * Handles easy navigation, live search, filtering, cart (localStorage),
+ * 3-step Checkout with ₹50 Advance Cash on Delivery, Custom STL Quote Calculator,
+ * and live Order Tracking.
+ */
+(function () {
+  "use strict";
+
+  const CFG = window.STORE_CONFIG;
+  const PRODUCTS = window.PRODUCTS;
+  const CATEGORIES = window.CATEGORIES;
+
+  const CAT_META = window.CATEGORY_META || {};
+
+  const STORAGE_CART = "layercraft_cart_v1";
+  const STORAGE_ORDERS = "layercraft_orders_v1";
+  const STORAGE_COUPON = "layercraft_coupon_v1";
+
+  const state = {
+    category: "All",
+    search: "",
+    under500: false,
+    priceRange: "all", // "all" | "under300" | "under500" | "500to1000" | "1000plus"
+    customOnly: false,
+    fastOnly: false,
+    sort: "featured",
+    cart: loadJSON(STORAGE_CART, []),
+    couponCode: loadJSON(STORAGE_COUPON, null),
+    orders: loadOrders(),
+    cloudTracking: {},
+    // Product modal temporary selection
+    pmProductId: null,
+    pmColorIdx: 0,
+    pmSizeIdx: 0,
+    pmQty: 1,
+    pmCustomText: "",
+    // Checkout state
+    coStep: 1,
+    coAddress: {
+      name: "", phone: "", email: "", line1: "", landmark: "", city: "", state: "Tamil Nadu", pincode: ""
+    },
+    coPayMethod: "prepaid", // "prepaid" (direct full payment) | "cod" (optional ₹50 advance)
+    coUtr: "",
+    coPendingOrderId: "",
+    coConfirmedOrder: null,
+    // Custom quote
+    qColorIdx: 0,
+    qFile: null,
+  };
+
+  /* --------------------------------------------------------------------------
+     Helpers
+  -------------------------------------------------------------------------- */
+  function loadJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJSON(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      /* ignore quota errors */
+    }
+  }
+
+  function loadOrders() {
+    const saved = loadJSON(STORAGE_ORDERS, []);
+    const demoIds = new Set(CFG.demoOrders.map((o) => o.id));
+    return [...saved.filter((o) => !demoIds.has(o.id)), ...CFG.demoOrders];
+  }
+
+  function rupee(amount) {
+    const n = Math.round(Number(amount) || 0);
+    return "₹" + n.toLocaleString("en-IN");
+  }
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function toast(msg) {
+    const wrap = document.getElementById("toastContainer");
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.innerHTML = `<span class="toast-dot"></span><span>${esc(msg)}</span>`;
+    wrap.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transform = "translateY(8px)";
+      el.style.transition = "all 0.2s";
+      setTimeout(() => el.remove(), 220);
+    }, 2600);
+  }
+
+  function getProduct(id) {
+    return PRODUCTS.find((p) => p.id === id);
+  }
+
+  function calcCartTotals() {
+    const subtotal = state.cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+    let discount = 0;
+    let freeShipByCoupon = false;
+    let activeCoupon = null;
+
+    if (state.couponCode && CFG.coupons[state.couponCode]) {
+      const c = CFG.coupons[state.couponCode];
+      const scopedIds = Array.isArray(c.productIds) ? c.productIds.filter(Boolean) : [];
+      const eligibleSubtotal =
+        scopedIds.length > 0
+          ? state.cart
+              .filter((item) => scopedIds.includes(item.productId))
+              .reduce((sum, item) => sum + item.unitPrice * item.qty, 0)
+          : subtotal;
+
+      const hasEligibleProduct = scopedIds.length === 0 || eligibleSubtotal > 0;
+      if (hasEligibleProduct && subtotal >= c.minOrder) {
+        activeCoupon = { code: state.couponCode, ...c };
+        if (c.type === "percent") discount = Math.round((eligibleSubtotal * c.value) / 100);
+        if (c.type === "flat") discount = Math.min(c.value, eligibleSubtotal);
+        if (c.type === "shipping") freeShipByCoupon = true;
+      }
+    }
+
+    const afterDiscount = Math.max(0, subtotal - discount);
+    const shipping =
+      state.cart.length === 0 || freeShipByCoupon || afterDiscount >= CFG.freeShippingThreshold
+        ? 0
+        : CFG.standardShippingFee;
+
+    const total = afterDiscount + shipping;
+    const codAdvance = total > 0 ? Math.min(CFG.codAdvanceFee, total) : 0;
+    const codBalance = Math.max(0, total - codAdvance);
+
+    return {
+      subtotal,
+      discount,
+      shipping,
+      total,
+      codAdvance,
+      codBalance,
+      activeCoupon,
+      itemCount: state.cart.reduce((s, i) => s + i.qty, 0),
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Populate Config Text
+  -------------------------------------------------------------------------- */
+  function hydrateConfigBindings() {
+    document.querySelectorAll("[data-config]").forEach((el) => {
+      const key = el.getAttribute("data-config");
+      if (CFG[key] !== undefined) el.textContent = CFG[key];
+    });
+    // Keep hero mosaic prices synced with live Admin edits
+    document.querySelectorAll(".hm-tile[data-open-product]").forEach((tile) => {
+      const prod = getProduct(tile.getAttribute("data-open-product"));
+      const priceEl = tile.querySelector(".hm-label strong");
+      if (prod && priceEl) priceEl.textContent = rupee(prod.price);
+    });
+    document.getElementById("yearNow").textContent = new Date().getFullYear();
+  }
+
+  /* --------------------------------------------------------------------------
+     Navigation & Category Strips
+  -------------------------------------------------------------------------- */
+  function getCategoryStats(cat) {
+    const items = cat === "All" ? PRODUCTS : PRODUCTS.filter((p) => p.category === cat);
+    const minPrice = items.length ? Math.min(...items.map((p) => p.price)) : 0;
+    return { count: items.length, minPrice };
+  }
+
+  function renderCategoryNavs() {
+    const headerStrip = document.getElementById("headerCatStrip");
+    const shopPills = document.getElementById("shopFilterPills");
+    const mobileCats = document.getElementById("mobileCatLinks");
+    const footerCats = document.getElementById("footerCatLinks");
+    const visualRail = document.getElementById("catVisualRail");
+    const sheetCatGrid = document.getElementById("sheetCatGrid");
+
+    const buildCatButton = (cat, cls) =>
+      `<button type="button" class="${cls} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">${esc(cat)}</button>`;
+
+    headerStrip.innerHTML = CATEGORIES.map((c) => buildCatButton(c, "cat-strip-btn")).join("");
+    shopPills.innerHTML = CATEGORIES.map((c) => buildCatButton(c, "pill-btn")).join("");
+    mobileCats.innerHTML = CATEGORIES.map((c) => {
+      const st = getCategoryStats(c);
+      return `<button type="button" class="mobile-nav-link mobile-cat-row ${state.category === c ? "active" : ""}" data-cat="${esc(c)}"><span>${esc(c)}</span><span class="cat-count-pill">${st.count}</span></button>`;
+    }).join("");
+    footerCats.innerHTML = CATEGORIES.slice(1)
+      .map((c) => `<li><a href="#shop" data-cat="${esc(c)}">${esc(c)}</a></li>`)
+      .join("");
+
+    if (visualRail) {
+      visualRail.innerHTML = CATEGORIES.map((cat) => {
+        const meta = CAT_META[cat] || { short: cat, subtitle: "", image: "assets/prod-lamp.jpg" };
+        const st = getCategoryStats(cat);
+        return `
+          <button type="button" class="cat-vcard ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}" role="listitem">
+            <span class="cat-vcard-img">
+              <img src="${esc(meta.image)}" alt="${esc(cat)}" loading="lazy" />
+            </span>
+            <strong class="cat-vcard-title">${esc(meta.short)}</strong>
+            <span class="cat-vcard-meta">${st.count} item${st.count === 1 ? "" : "s"}</span>
+          </button>`;
+      }).join("");
+    }
+
+    if (sheetCatGrid) {
+      sheetCatGrid.innerHTML = CATEGORIES.map((cat) => {
+        const meta = CAT_META[cat] || { short: cat, subtitle: "", image: "assets/prod-lamp.jpg" };
+        const st = getCategoryStats(cat);
+        return `
+          <button type="button" class="sheet-cat-card ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">
+            <img src="${esc(meta.image)}" alt="${esc(cat)}" />
+            <div class="sheet-cat-info">
+              <strong>${esc(meta.short)}</strong>
+              <span>${esc(meta.subtitle)}</span>
+              <small>${st.count} item${st.count === 1 ? "" : "s"} • From ${rupee(st.minPrice)}</small>
+            </div>
+          </button>`;
+      }).join("");
+    }
+  }
+
+  function selectCategory(cat, scrollToShop = false) {
+    state.category = cat;
+    renderCategoryNavs();
+    renderCatalog();
+    closeMobileMenu();
+    closeSheet("catSheet");
+    if (scrollToShop) {
+      document.getElementById("shop").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Product Catalog Filtering & Rendering
+  -------------------------------------------------------------------------- */
+  function matchesPriceFilter(p) {
+    if (state.under500 && p.price > 500) return false;
+    if (state.priceRange === "under300") return p.price <= 300;
+    if (state.priceRange === "under500") return p.price <= 500;
+    if (state.priceRange === "500to1000") return p.price >= 500 && p.price <= 1000;
+    if (state.priceRange === "1000plus") return p.price > 1000;
+    return true;
+  }
+
+  function getFilteredProducts() {
+    const q = state.search.trim().toLowerCase();
+    let list = PRODUCTS.filter((p) => {
+      if (state.category !== "All" && p.category !== state.category) return false;
+      if (!matchesPriceFilter(p)) return false;
+      if (state.customOnly && !p.customizable) return false;
+      if (state.fastOnly && p.dispatchHours > 24) return false;
+      if (q) {
+        const hay = `${p.name} ${p.category} ${p.material} ${p.description} ${p.badge || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (state.sort === "price-asc") list.sort((a, b) => a.price - b.price);
+    else if (state.sort === "price-desc") list.sort((a, b) => b.price - a.price);
+    else if (state.sort === "rating") list.sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
+    else if (state.sort === "fast") list.sort((a, b) => a.dispatchHours - b.dispatchHours);
+
+    return list;
+  }
+
+  const PRICE_LABELS = {
+    under300: "Under ₹300",
+    under500: "Under ₹500",
+    "500to1000": "₹500 – ₹1,000",
+    "1000plus": "₹1,000+",
+  };
+
+  function getActiveFilterChips() {
+    const chips = [];
+    if (state.category !== "All") chips.push({ key: "category", label: state.category });
+    if (state.priceRange !== "all") chips.push({ key: "priceRange", label: PRICE_LABELS[state.priceRange] || state.priceRange });
+    else if (state.under500) chips.push({ key: "under500", label: "Under ₹500" });
+    if (state.customOnly) chips.push({ key: "customOnly", label: "Customizable" });
+    if (state.fastOnly) chips.push({ key: "fastOnly", label: "24h Dispatch" });
+    if (state.search.trim()) chips.push({ key: "search", label: `"${state.search.trim()}"` });
+    if (state.sort !== "featured") {
+      const sortNames = {
+        "price-asc": "Price: Low→High",
+        "price-desc": "Price: High→Low",
+        rating: "Top Rated",
+        fast: "Fastest Dispatch",
+      };
+      chips.push({ key: "sort", label: sortNames[state.sort] || state.sort });
+    }
+    return chips;
+  }
+
+  function renderActiveFilterBar(listCount) {
+    const bar = document.getElementById("activeFiltersBar");
+    const badge = document.getElementById("filterActiveCount");
+    const chips = getActiveFilterChips();
+
+    if (badge) {
+      badge.hidden = chips.length === 0;
+      badge.textContent = chips.length;
+    }
+
+    if (!bar) return;
+    if (chips.length === 0) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      return;
+    }
+
+    bar.hidden = false;
+    bar.innerHTML = `
+      ${chips.map((c) => `<button type="button" class="af-chip" data-clear-filter="${esc(c.key)}">${esc(c.label)} <span aria-hidden="true">&times;</span></button>`).join("")}
+      <button type="button" class="af-clear-all" id="afClearAllBtn">Clear all (${listCount})</button>
+    `;
+  }
+
+  function syncFilterControls() {
+    document.getElementById("under500Toggle").checked = state.under500 || state.priceRange === "under500";
+    document.getElementById("customOnlyToggle").checked = state.customOnly;
+    const fastEl = document.getElementById("fastDispatchToggle");
+    if (fastEl) fastEl.checked = state.fastOnly;
+    document.getElementById("sortSelect").value = state.sort;
+    const clearBtn = document.getElementById("searchClearBtn");
+    if (clearBtn) clearBtn.hidden = !state.search.trim();
+  }
+
+  function renderCatalog() {
+    const grid = document.getElementById("productGrid");
+    const empty = document.getElementById("emptyCatalog");
+    const summary = document.getElementById("catalogSummary");
+    const list = getFilteredProducts();
+
+    const parts = [];
+    if (state.category !== "All") parts.push(`in ${state.category}`);
+    if (state.priceRange !== "all") parts.push(PRICE_LABELS[state.priceRange]);
+    else if (state.under500) parts.push("under ₹500");
+    if (state.customOnly) parts.push("customizable");
+    if (state.fastOnly) parts.push("24h dispatch");
+    if (state.search.trim()) parts.push(`matching "${state.search.trim()}"`);
+
+    summary.textContent = `Showing ${list.length} of ${PRODUCTS.length} items${parts.length ? " " + parts.join(" • ") : ""}`;
+    renderActiveFilterBar(list.length);
+    syncFilterControls();
+
+    if (list.length === 0) {
+      grid.innerHTML = "";
+      empty.hidden = false;
+      return;
+    }
+
+    empty.hidden = true;
+    grid.innerHTML = list
+      .map((p) => {
+        const swatches = p.colors
+          .slice(0, 4)
+          .map((c) => `<span class="swatch-dot" title="${esc(c.name)}" style="background:${c.hex}"></span>`)
+          .join("");
+        const more = p.colors.length > 4 ? `<span class="pc-swatch-more">+${p.colors.length - 4}</span>` : "";
+
+        return `
+          <article class="product-card" data-product-id="${esc(p.id)}">
+            <div class="pc-media" data-open-product="${esc(p.id)}">
+              <img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" />
+              ${p.badge ? `<span class="pc-badge ${esc(p.badgeType || "")}">${esc(p.badge)}</span>` : ""}
+              <button type="button" class="pc-quick" data-open-product="${esc(p.id)}">Quick View</button>
+            </div>
+            <div class="pc-body">
+              <div class="pc-meta">
+                <span>${esc(p.category)}</span>
+                <span class="pc-rating">★ ${p.rating.toFixed(1)} (${p.reviews})</span>
+              </div>
+              <h3 class="pc-title" data-open-product="${esc(p.id)}">${esc(p.name)}</h3>
+              <div class="pc-material">${esc(p.material)} • ${p.dispatchHours}h dispatch</div>
+              <div class="pc-swatches" aria-label="Available filament colors">${swatches}${more}</div>
+              <div class="pc-bottom">
+                <div class="pc-price-row">
+                  <div>
+                    <span class="pc-price">${rupee(p.price)}</span>
+                    ${p.mrp > p.price ? `<span class="pc-mrp">${rupee(p.mrp)}</span>` : ""}
+                  </div>
+                  <span class="pc-cod-tag">UPI &bull; COD</span>
+                </div>
+                <div class="pc-actions">
+                  <button type="button" class="btn btn-dark btn-sm" data-quick-add="${esc(p.id)}">
+                    + Add to Cart
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" data-open-product="${esc(p.id)}" aria-label="Options for ${esc(p.name)}">
+                    Options
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  /* --------------------------------------------------------------------------
+     Live Search Dropdown
+  -------------------------------------------------------------------------- */
+  function renderSearchDropdown() {
+    const box = document.getElementById("searchResults");
+    const q = state.search.trim().toLowerCase();
+    if (!q) {
+      box.hidden = true;
+      return;
+    }
+
+    const matches = PRODUCTS.filter((p) =>
+      `${p.name} ${p.category} ${p.material}`.toLowerCase().includes(q)
+    ).slice(0, 6);
+
+    if (matches.length === 0) {
+      box.innerHTML = `<div class="sr-empty">No prints matching "<strong>${esc(state.search)}</strong>"</div>`;
+    } else {
+      box.innerHTML = matches
+        .map(
+          (p) => `
+          <button type="button" class="sr-item" data-sr-pick="${esc(p.id)}">
+            <img src="${esc(p.image)}" alt="" />
+            <div class="sr-item-info">
+              <strong>${esc(p.name)}</strong>
+              <span>${esc(p.category)} • ${esc(p.material)}</span>
+            </div>
+            <span class="sr-item-price">${rupee(p.price)}</span>
+          </button>`
+        )
+        .join("");
+    }
+    box.hidden = false;
+  }
+
+  /* --------------------------------------------------------------------------
+     Product Detail Quick-View Modal
+  -------------------------------------------------------------------------- */
+  function openProductModal(id) {
+    const p = getProduct(id);
+    if (!p) return;
+    state.pmProductId = id;
+    state.pmColorIdx = 0;
+    state.pmSizeIdx = Math.max(0, p.sizes.findIndex((s) => s.priceDelta === 0));
+    state.pmQty = 1;
+    state.pmCustomText = "";
+    renderProductModal();
+    document.getElementById("productModal").hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function renderProductModal() {
+    const p = getProduct(state.pmProductId);
+    if (!p) return;
+    const size = p.sizes[state.pmSizeIdx] || p.sizes[0];
+    const color = p.colors[state.pmColorIdx] || p.colors[0];
+    const unitPrice = p.price + (size.priceDelta || 0);
+    const lineTotal = unitPrice * state.pmQty;
+    const mrpUnit = p.mrp + (size.priceDelta || 0);
+    const savePct = mrpUnit > unitPrice ? Math.round(((mrpUnit - unitPrice) / mrpUnit) * 100) : 0;
+    const codBal = Math.max(0, lineTotal - CFG.codAdvanceFee);
+
+    const specsHtml = Object.entries(p.specs)
+      .map(([k, v]) => `<div class="pm-spec-item"><span>${esc(k.replace(/([A-Z])/g, " $1"))}</span><strong>${esc(v)}</strong></div>`)
+      .join("");
+
+    document.getElementById("pmBody").innerHTML = `
+      <div class="pm-gallery">
+        <img src="${esc(p.image)}" alt="${esc(p.name)}" />
+        <div class="pm-specs">${specsHtml}</div>
+      </div>
+      <div class="pm-details">
+        <div class="pm-breadcrumb">Shop &rsaquo; ${esc(p.category)} &rsaquo; ${esc(p.name)}</div>
+        <h2 id="pmTitle">${esc(p.name)}</h2>
+        <div class="pm-rating-row">
+          <strong>★ ${p.rating.toFixed(1)}</strong>
+          <span>${p.reviews} reviews</span>
+          <span>•</span>
+          <span>Dispatches in ${p.dispatchHours} hrs</span>
+        </div>
+        <div class="pm-price-box">
+          <span class="pm-price">${rupee(unitPrice)}</span>
+          ${mrpUnit > unitPrice ? `<span class="pm-mrp">${rupee(mrpUnit)}</span><span class="pm-save">Save ${savePct}%</span>` : ""}
+        </div>
+        <p class="pm-desc">${esc(p.description)}</p>
+
+        <div class="field">
+          <span class="pm-option-label">Filament Color: <span>${esc(color.name)}</span></span>
+          <div class="swatch-row">
+            ${p.colors
+              .map(
+                (c, i) => `<button type="button" class="swatch-choice ${i === state.pmColorIdx ? "active" : ""}" style="background:${c.hex}" data-pm-color="${i}" title="${esc(c.name)}" aria-label="Color ${esc(c.name)}"></button>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="pm-option-label">Size / Pack Option:</span>
+          <div class="pm-size-row">
+            ${p.sizes
+              .map((s, i) => {
+                const pr = p.price + (s.priceDelta || 0);
+                return `<button type="button" class="size-btn ${i === state.pmSizeIdx ? "active" : ""}" data-pm-size="${i}">${esc(s.label)} — ${rupee(pr)}</button>`;
+              })
+              .join("")}
+          </div>
+        </div>
+
+        ${
+          p.customizable
+            ? `<div class="field">
+                <label for="pmCustomInput">${esc(p.customLabel || "Custom Note")}</label>
+                <input type="text" id="pmCustomInput" maxlength="40" placeholder="${esc(p.customPlaceholder || "Enter custom text")}" value="${esc(state.pmCustomText)}" />
+              </div>`
+            : ""
+        }
+
+        <div class="pm-cod-box">
+          <strong>Direct Full Payment (UPI)</strong> for fastest dispatch &bull; Or choose <strong>Cash on Delivery</strong> (${rupee(CFG.codAdvanceFee)} advance, ${rupee(codBal)} on delivery) at checkout.
+        </div>
+
+        <div class="pm-buy-row">
+          <div class="qty-stepper" aria-label="Quantity">
+            <button type="button" data-pm-qty="-1" aria-label="Decrease quantity">−</button>
+            <span>${state.pmQty}</span>
+            <button type="button" data-pm-qty="1" aria-label="Increase quantity">+</button>
+          </div>
+          <button type="button" class="btn btn-dark" id="pmAddCartBtn">Add to Cart • ${rupee(lineTotal)}</button>
+          <button type="button" class="btn btn-primary" id="pmBuyNowBtn">Buy Now</button>
+        </div>
+      </div>
+    `;
+
+    const customInput = document.getElementById("pmCustomInput");
+    if (customInput) {
+      customInput.addEventListener("input", (e) => {
+        state.pmCustomText = e.target.value;
+      });
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Cart Management
+  -------------------------------------------------------------------------- */
+  function addToCart(productId, opts = {}) {
+    const p = getProduct(productId);
+    if (!p) return;
+    const color = p.colors[opts.colorIdx ?? 0] || p.colors[0];
+    const size = p.sizes[opts.sizeIdx ?? Math.max(0, p.sizes.findIndex((s) => s.priceDelta === 0))] || p.sizes[0];
+    const qty = Math.max(1, opts.qty || 1);
+    const customText = (opts.customText || "").trim();
+    const unitPrice = p.price + (size.priceDelta || 0);
+
+    const key = `${p.id}__${color.name}__${size.label}__${customText}`;
+    const existing = state.cart.find((item) => item.key === key);
+    if (existing) {
+      existing.qty += qty;
+    } else {
+      state.cart.push({
+        key,
+        productId: p.id,
+        name: p.name,
+        image: p.image,
+        color: color.name,
+        size: size.label,
+        customText,
+        unitPrice,
+        qty,
+      });
+    }
+
+    saveJSON(STORAGE_CART, state.cart);
+    renderCart();
+    toast(`Added "${p.name}" to cart`);
+  }
+
+  function updateCartQty(key, delta) {
+    const idx = state.cart.findIndex((i) => i.key === key);
+    if (idx === -1) return;
+    state.cart[idx].qty += delta;
+    if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
+    saveJSON(STORAGE_CART, state.cart);
+    renderCart();
+  }
+
+  function removeCartItem(key) {
+    state.cart = state.cart.filter((i) => i.key !== key);
+    saveJSON(STORAGE_CART, state.cart);
+    renderCart();
+  }
+
+  function renderCart() {
+    const totals = calcCartTotals();
+    document.getElementById("cartCount").textContent = totals.itemCount;
+    document.getElementById("mbnCartCount").textContent = totals.itemCount;
+    document.getElementById("cartHeadSub").textContent = `${totals.itemCount} item${totals.itemCount === 1 ? "" : "s"}`;
+
+    // Free shipping bar
+    const sp = document.getElementById("shippingProgress");
+    const remain = Math.max(0, CFG.freeShippingThreshold - totals.subtotal);
+    const pct = Math.min(100, (totals.subtotal / CFG.freeShippingThreshold) * 100);
+    if (totals.itemCount === 0) {
+      sp.innerHTML = `Free delivery on orders <strong>${rupee(CFG.freeShippingThreshold)}+</strong> • Direct UPI full payment &amp; COD available`;
+    } else if (remain > 0) {
+      sp.innerHTML = `Add <strong>${rupee(remain)}</strong> more for <strong>FREE shipping!</strong><div class="sp-bar"><div class="sp-fill" style="width:${pct}%"></div></div>`;
+    } else {
+      sp.innerHTML = `<strong style="color:var(--green)">🎉 You unlocked FREE pan-India shipping!</strong><div class="sp-bar"><div class="sp-fill" style="width:100%"></div></div>`;
+    }
+
+    const wrap = document.getElementById("cartItemsWrap");
+    const footer = document.getElementById("cartFooter");
+
+    if (state.cart.length === 0) {
+      wrap.innerHTML = `
+        <div class="cart-empty">
+          <h3>Your cart is empty</h3>
+          <p>Browse our 3D printed lamps, organizers, dragons &amp; personalized gifts. Pay directly in full via UPI, or pick optional Cash on Delivery (₹${CFG.codAdvanceFee} adv).</p>
+          <button type="button" class="btn btn-primary" id="cartBrowseBtn">Explore Shop</button>
+        </div>`;
+      footer.innerHTML = "";
+      document.getElementById("cartBrowseBtn")?.addEventListener("click", () => {
+        closeCart();
+        document.getElementById("shop").scrollIntoView({ behavior: "smooth" });
+      });
+      return;
+    }
+
+    wrap.innerHTML = state.cart
+      .map(
+        (item) => `
+        <div class="cart-item">
+          <img src="${esc(item.image)}" alt="${esc(item.name)}" />
+          <div>
+            <div class="ci-top">
+              <h4 class="ci-title">${esc(item.name)}</h4>
+              <button type="button" class="ci-remove" data-remove-key="${esc(item.key)}">Remove</button>
+            </div>
+            <div class="ci-meta">
+              ${esc(item.color)} • ${esc(item.size)}
+              ${item.customText ? `<br><span class="ci-custom">Note: "${esc(item.customText)}"</span>` : ""}
+            </div>
+            <div class="ci-bottom">
+              <div class="qty-stepper">
+                <button type="button" data-qty-key="${esc(item.key)}" data-delta="-1" aria-label="Decrease">−</button>
+                <span>${item.qty}</span>
+                <button type="button" data-qty-key="${esc(item.key)}" data-delta="1" aria-label="Increase">+</button>
+              </div>
+              <span class="ci-price">${rupee(item.unitPrice * item.qty)}</span>
+            </div>
+          </div>
+        </div>`
+      )
+      .join("");
+
+    footer.innerHTML = `
+      <form class="coupon-row" id="couponForm">
+        <input type="text" id="couponInput" placeholder="Coupon (try FIRST10 or PRINT50)" value="${esc(state.couponCode || "")}" />
+        <button type="submit" class="btn btn-outline btn-sm">${state.couponCode ? "Change" : "Apply"}</button>
+      </form>
+      <div id="couponMsg" class="coupon-msg" ${totals.activeCoupon ? "" : "hidden"}>
+        ${totals.activeCoupon ? `Applied <strong>${esc(totals.activeCoupon.code)}</strong> — ${esc(totals.activeCoupon.label)} <button type="button" id="removeCouponBtn" style="border:0;background:none;color:var(--danger);text-decoration:underline;padding:0;margin-left:4px;font-size:11.5px;">Remove</button>` : ""}
+      </div>
+
+      <div class="sum-row"><span>Subtotal</span><span>${rupee(totals.subtotal)}</span></div>
+      ${totals.discount > 0 ? `<div class="sum-row" style="color:var(--green)"><span>Discount</span><span>−${rupee(totals.discount)}</span></div>` : ""}
+      <div class="sum-row"><span>Shipping</span><span>${totals.shipping === 0 ? "FREE" : rupee(totals.shipping)}</span></div>
+      <div class="sum-row total"><span>Order Total</span><span>${rupee(totals.total)}</span></div>
+
+      <div class="cod-summary-pill">
+        <span>Full UPI: <strong>${rupee(totals.total)}</strong></span>
+        <span>Or COD: <strong>${rupee(totals.codAdvance)}</strong> adv</span>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-lg btn-block" id="proceedCheckoutBtn">
+        Proceed to Checkout &rarr;
+      </button>
+    `;
+
+    document.getElementById("couponForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const raw = document.getElementById("couponInput").value.trim().toUpperCase();
+      const msgEl = document.getElementById("couponMsg");
+      if (!raw) {
+        state.couponCode = null;
+        saveJSON(STORAGE_COUPON, null);
+        renderCart();
+        return;
+      }
+      const c = CFG.coupons[raw];
+      if (!c) {
+        msgEl.hidden = false;
+        msgEl.className = "coupon-msg error";
+        msgEl.textContent = "Invalid coupon code. Try FIRST10, PRINT50, or FREESHIP.";
+        return;
+      }
+      const scopedIds = Array.isArray(c.productIds) ? c.productIds.filter(Boolean) : [];
+      if (scopedIds.length > 0) {
+        const hasMatch = state.cart.some((item) => scopedIds.includes(item.productId));
+        if (!hasMatch) {
+          const names = scopedIds
+            .map((id) => getProduct(id)?.name || id)
+            .join(" or ");
+          msgEl.hidden = false;
+          msgEl.className = "coupon-msg error";
+          msgEl.textContent = `${raw} only applies when ${names} is in your cart.`;
+          return;
+        }
+      }
+      if (totals.subtotal < c.minOrder) {
+        msgEl.hidden = false;
+        msgEl.className = "coupon-msg error";
+        msgEl.textContent = `${raw} requires a minimum subtotal of ${rupee(c.minOrder)}.`;
+        return;
+      }
+      state.couponCode = raw;
+      saveJSON(STORAGE_COUPON, raw);
+      renderCart();
+      toast(`Coupon ${raw} applied!`);
+    });
+
+    document.getElementById("removeCouponBtn")?.addEventListener("click", () => {
+      state.couponCode = null;
+      saveJSON(STORAGE_COUPON, null);
+      renderCart();
+    });
+
+    document.getElementById("proceedCheckoutBtn")?.addEventListener("click", () => {
+      closeCart();
+      openCheckout();
+    });
+  }
+
+  function openCart() {
+    document.getElementById("cartBackdrop").hidden = false;
+    document.getElementById("cartDrawer").hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeCart() {
+    document.getElementById("cartBackdrop").hidden = true;
+    document.getElementById("cartDrawer").hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  function openMobileMenu() {
+    document.getElementById("menuBackdrop").hidden = false;
+    document.getElementById("mobileMenu").hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeMobileMenu() {
+    document.getElementById("menuBackdrop").hidden = true;
+    document.getElementById("mobileMenu").hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  /* --------------------------------------------------------------------------
+     Mobile Bottom Sheets (Category Explorer & Filter/Sort)
+  -------------------------------------------------------------------------- */
+  function openSheet(sheetId) {
+    closeMobileMenu();
+    closeCart();
+    const bd = document.getElementById(`${sheetId}Backdrop`);
+    const sh = document.getElementById(sheetId);
+    if (!sh) return;
+    if (sheetId === "filterSheet") renderFilterSheet();
+    if (bd) bd.hidden = false;
+    sh.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeSheet(sheetId) {
+    const bd = document.getElementById(`${sheetId}Backdrop`);
+    const sh = document.getElementById(sheetId);
+    if (bd) bd.hidden = true;
+    if (sh) sh.hidden = true;
+    if (
+      document.getElementById("catSheet").hidden &&
+      document.getElementById("filterSheet").hidden &&
+      document.getElementById("cartDrawer").hidden &&
+      document.getElementById("mobileMenu").hidden
+    ) {
+      document.body.style.overflow = "";
+    }
+  }
+
+  function renderFilterSheet() {
+    const sortWrap = document.getElementById("sheetSortOptions");
+    const catWrap = document.getElementById("sheetFilterCats");
+    const priceWrap = document.getElementById("sheetPriceOptions");
+    const customCb = document.getElementById("sfCustomToggle");
+    const fastCb = document.getElementById("sfFastToggle");
+    const applyBtn = document.getElementById("sfApplyBtn");
+    const subtitle = document.getElementById("filterSheetSubtitle");
+
+    const sorts = [
+      { id: "featured", label: "Featured" },
+      { id: "price-asc", label: "Price: Low → High" },
+      { id: "price-desc", label: "Price: High → Low" },
+      { id: "rating", label: "Highest Rated ★" },
+      { id: "fast", label: "Fastest Dispatch" },
+    ];
+    sortWrap.innerHTML = sorts
+      .map((s) => `<button type="button" class="sheet-opt-btn ${state.sort === s.id ? "active" : ""}" data-sf-sort="${s.id}">${esc(s.label)}</button>`)
+      .join("");
+
+    catWrap.innerHTML = CATEGORIES.map(
+      (c) => `<button type="button" class="pill-btn ${state.category === c ? "active" : ""}" data-sf-cat="${esc(c)}">${esc(c)}</button>`
+    ).join("");
+
+    const prices = [
+      { id: "all", label: "Any Price" },
+      { id: "under300", label: "Under ₹300" },
+      { id: "under500", label: "Under ₹500" },
+      { id: "500to1000", label: "₹500 – ₹1,000" },
+      { id: "1000plus", label: "₹1,000+" },
+    ];
+    const effectivePrice = state.priceRange !== "all" ? state.priceRange : state.under500 ? "under500" : "all";
+    priceWrap.innerHTML = prices
+      .map((pr) => `<button type="button" class="pill-btn ${effectivePrice === pr.id ? "active" : ""}" data-sf-price="${pr.id}">${esc(pr.label)}</button>`)
+      .join("");
+
+    customCb.checked = state.customOnly;
+    fastCb.checked = state.fastOnly;
+
+    const count = getFilteredProducts().length;
+    applyBtn.textContent = `Show ${count} Product${count === 1 ? "" : "s"}`;
+    subtitle.textContent = `${count} matching item${count === 1 ? "" : "s"} right now`;
+  }
+
+  function resetAllFilters() {
+    state.category = "All";
+    state.search = "";
+    state.under500 = false;
+    state.priceRange = "all";
+    state.customOnly = false;
+    state.fastOnly = false;
+    state.sort = "featured";
+    document.getElementById("globalSearch").value = "";
+    renderCategoryNavs();
+    renderCatalog();
+  }
+
+  /* --------------------------------------------------------------------------
+     Checkout Flow (3 Steps with ₹50 Advance Cash on Delivery)
+  -------------------------------------------------------------------------- */
+  function openCheckout() {
+    if (state.cart.length === 0) {
+      toast("Your cart is empty — add a 3D print first!");
+      return;
+    }
+    state.coStep = 1;
+    state.coPendingOrderId = `A3D-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    state.coConfirmedOrder = null;
+    renderCheckout();
+    document.getElementById("checkoutModal").hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function buildRealUpiQrSvg(upiUri) {
+    // Real scannable ISO/IEC 18004 QR code via qrcode-generator (zero payment gateway fee!)
+    if (typeof window.qrcode === "function") {
+      try {
+        const qr = window.qrcode(0, "M");
+        qr.addData(upiUri);
+        qr.make();
+        return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      } catch {
+        /* fall through to fallback notice */
+      }
+    }
+    return `<div class="qr-offline">Use your UPI ID or the app buttons to pay.</div>`;
+  }
+
+  function renderOrderSummaryPanel(totals, payMethod) {
+    const items = state.cart
+      .map((i) => `<div class="co-mini-item"><span>${i.qty}× ${esc(i.name)} <small style="color:var(--muted)">(${esc(i.color)})</small></span><span>${rupee(i.unitPrice * i.qty)}</span></div>`)
+      .join("");
+    const payNow = payMethod === "cod" ? totals.codAdvance : totals.total;
+    const payLater = payMethod === "cod" ? totals.codBalance : 0;
+
+    return `
+      <aside class="co-panel">
+        <h4>Order Summary (${totals.itemCount})</h4>
+        ${items}
+        <hr style="border:0;border-top:1px solid var(--border);margin:10px 0;">
+        <div class="sum-row"><span>Subtotal</span><span>${rupee(totals.subtotal)}</span></div>
+        ${totals.discount > 0 ? `<div class="sum-row" style="color:var(--green)"><span>Discount</span><span>−${rupee(totals.discount)}</span></div>` : ""}
+        <div class="sum-row"><span>Delivery</span><span>${totals.shipping === 0 ? "FREE" : rupee(totals.shipping)}</span></div>
+        <div class="sum-row total"><span>Total</span><span>${rupee(totals.total)}</span></div>
+        <div class="cod-summary-pill" style="flex-direction:column;align-items:stretch;gap:4px;">
+          <div style="display:flex;justify-content:space-between"><span>Pay Now (UPI):</span><strong style="color:var(--accent-hover)">${rupee(payNow)}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span>Pay on Delivery:</span><strong>${rupee(payLater)}</strong></div>
+        </div>
+        <p style="margin:6px 0 0;font-size:11.5px;color:var(--muted)">Estimated dispatch: 24–72 hrs from ${esc(CFG.cityState)}.</p>
+      </aside>
+    `;
+  }
+
+  function renderCheckout() {
+    const stepper = document.getElementById("coStepper");
+    stepper.querySelectorAll(".co-step").forEach((el) => {
+      const s = Number(el.getAttribute("data-step"));
+      el.classList.toggle("active", s === state.coStep);
+      el.classList.toggle("done", s < state.coStep);
+    });
+
+    const body = document.getElementById("coBody");
+    const totals = calcCartTotals();
+
+    if (state.coStep === 1) {
+      const a = state.coAddress;
+      body.innerHTML = `
+        <div class="co-layout">
+          <form id="coAddressForm" novalidate>
+            <div class="quote-form-grid">
+              <div class="field">
+                <label for="coName">Full Name *</label>
+                <input type="text" id="coName" value="${esc(a.name)}" placeholder="e.g., Arjun Mehta" required />
+              </div>
+              <div class="field">
+                <label for="coPhone">Mobile Number (10 digits) *</label>
+                <input type="tel" id="coPhone" maxlength="10" value="${esc(a.phone)}" placeholder="9876543210" required />
+              </div>
+            </div>
+            <div class="field">
+              <label for="coEmail">Email (optional, for receipt)</label>
+              <input type="email" id="coEmail" value="${esc(a.email)}" placeholder="arjun@example.com" />
+            </div>
+            <div class="field">
+              <label for="coLine1">House / Flat No., Building & Street *</label>
+              <input type="text" id="coLine1" value="${esc(a.line1)}" placeholder="Flat 302, Green Park Residency, MG Road" required />
+            </div>
+            <div class="field">
+              <label for="coLandmark">Landmark (optional)</label>
+              <input type="text" id="coLandmark" value="${esc(a.landmark)}" placeholder="Near Metro Station" />
+            </div>
+            <div class="quote-form-grid">
+              <div class="field">
+                <label for="coCity">City / District *</label>
+                <input type="text" id="coCity" value="${esc(a.city)}" placeholder="Chennai" required />
+              </div>
+              <div class="field">
+                <label for="coPincode">PIN Code (6 digits) *</label>
+                <input type="text" id="coPincode" maxlength="6" value="${esc(a.pincode)}" placeholder="600001" required />
+              </div>
+            </div>
+            <div class="field">
+              <label for="coState">State / UT *</label>
+              <select id="coState">
+                ${CFG.indianStates.map((st) => `<option value="${esc(st)}" ${st === a.state ? "selected" : ""}>${esc(st)}</option>`).join("")}
+              </select>
+            </div>
+            <p class="co-err" id="coErr" hidden></p>
+            <div class="co-nav-row">
+              <button type="button" class="btn btn-outline" data-close-modal="checkoutModal">Back to Shop</button>
+              <button type="submit" class="btn btn-primary btn-lg">Continue to Payment &rarr;</button>
+            </div>
+          </form>
+          ${renderOrderSummaryPanel(totals, state.coPayMethod)}
+        </div>
+      `;
+
+      document.getElementById("coAddressForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = document.getElementById("coName").value.trim();
+        const phone = document.getElementById("coPhone").value.replace(/\D/g, "");
+        const email = document.getElementById("coEmail").value.trim();
+        const line1 = document.getElementById("coLine1").value.trim();
+        const landmark = document.getElementById("coLandmark").value.trim();
+        const city = document.getElementById("coCity").value.trim();
+        const pincode = document.getElementById("coPincode").value.replace(/\D/g, "");
+        const st = document.getElementById("coState").value;
+
+        const err = document.getElementById("coErr");
+        if (name.length < 2) return showCoErr(err, "Please enter your full name.");
+        if (!/^[6-9]\d{9}$/.test(phone)) return showCoErr(err, "Please enter a valid 10-digit Indian mobile number.");
+        if (line1.length < 6) return showCoErr(err, "Please enter your complete street address.");
+        if (city.length < 2) return showCoErr(err, "Please enter your city.");
+        if (!/^\d{6}$/.test(pincode)) return showCoErr(err, "Please enter a valid 6-digit PIN code.");
+
+        state.coAddress = { name, phone, email, line1, landmark, city, state: st, pincode };
+        state.coStep = 2;
+        renderCheckout();
+      });
+      return;
+    }
+
+    if (state.coStep === 2) {
+      const isCod = state.coPayMethod === "cod";
+      const amountNow = isCod ? totals.codAdvance : totals.total;
+      const amountLater = isCod ? totals.codBalance : 0;
+      const orderRef = state.coPendingOrderId || `A3D-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const txNote = `${orderRef} ${isCod ? "COD50" : "FULL"}`;
+      const queryParams =
+        `pa=${encodeURIComponent(CFG.upiId)}` +
+        `&pn=${encodeURIComponent(CFG.upiPayeeName)}` +
+        `&tr=${encodeURIComponent(orderRef)}` +
+        `&tn=${encodeURIComponent(txNote)}` +
+        `&am=${Number(amountNow).toFixed(2)}` +
+        `&cu=INR`;
+
+      const upiUri = `upi://pay?${queryParams}`;
+      const qrMarkup = CFG.upiQrImagePath
+        ? `<img src="${esc(CFG.upiQrImagePath)}" alt="UPI QR code to pay ${rupee(amountNow)}" />`
+        : buildRealUpiQrSvg(upiUri);
+
+      body.innerHTML = `
+        <div class="co-layout">
+          <form id="coPayForm" novalidate>
+            <div class="zero-fee-banner">
+              <span class="zf-dot"></span>
+              <span><strong>0% Fee Direct UPI Gateway</strong> — 100% goes straight to <strong>${esc(CFG.businessName)}</strong> (${esc(CFG.upiId)})</span>
+            </div>
+
+            <div class="pay-option ${!isCod ? "selected" : ""}" data-select-pay="prepaid">
+              <div class="pay-option-head">
+                <label><input type="radio" name="payMethod" value="prepaid" ${!isCod ? "checked" : ""} /> Direct Full Payment (UPI)</label>
+                <span class="pay-badge">RECOMMENDED &bull; FASTEST</span>
+              </div>
+              <p class="pay-desc">Pay the full <strong>${rupee(totals.total)}</strong> directly now via GPay, PhonePe, or Paytm. Priority dispatch with <strong>₹0 due on delivery</strong>.</p>
+            </div>
+
+            <div class="pay-option ${isCod ? "selected" : ""}" data-select-pay="cod">
+              <div class="pay-option-head">
+                <label><input type="radio" name="payMethod" value="cod" ${isCod ? "checked" : ""} /> Cash on Delivery (${rupee(CFG.codAdvanceFee)} Advance)</label>
+                <span class="pay-badge" style="color:var(--ink);background:var(--bg-soft);border-color:var(--border-strong);">OPTIONAL</span>
+              </div>
+              <p class="pay-desc">Pay just <strong>${rupee(totals.codAdvance)}</strong> advance now via UPI to confirm. Pay remaining <strong>${rupee(totals.codBalance)}</strong> in cash or UPI at delivery.</p>
+            </div>
+
+            <div class="upi-box">
+              <div class="qr-frame" id="upiQrFrame">
+                ${qrMarkup}
+                <span class="qr-caption">Scan to pay ${rupee(amountNow)}</span>
+                <small style="display:block;font-size:9.5px;color:var(--green);font-weight:600;margin-top:2px;">Ref: ${esc(orderRef)}</small>
+              </div>
+              <div>
+                <div class="upi-math-row">
+                  <div class="math-tile now">
+                    <span>${isCod ? "Advance Fee Now" : "Full Payment Now"}</span>
+                    <strong>${rupee(amountNow)}</strong>
+                  </div>
+                  <div class="math-tile later">
+                    <span>Pay on Delivery</span>
+                    <strong>${rupee(amountLater)}</strong>
+                  </div>
+                </div>
+
+                <div class="upi-id-row">
+                  <span class="upi-id-pill">${esc(CFG.upiId)}</span>
+                  <button type="button" class="btn btn-outline btn-sm" id="copyUpiBtn">Copy UPI ID</button>
+                </div>
+
+                <small style="display:block;font-size:11px;color:var(--muted);margin:0 0 6px;">Tap an app button below to copy UPI ID &amp; follow the steps (or scan the QR):</small>
+                <div class="upi-app-grid" aria-label="Copy UPI ID to pay with a UPI app">
+                  <button type="button" class="upi-app-btn" data-upi-app="GPay">GPay</button>
+                  <button type="button" class="upi-app-btn" data-upi-app="PhonePe">PhonePe</button>
+                  <button type="button" class="upi-app-btn" data-upi-app="Paytm">Paytm</button>
+                  <button type="button" class="upi-app-btn primary" data-upi-app="UPI">Any UPI</button>
+                </div>
+
+                <div class="upi-guide-box" id="upiGuideBox" hidden></div>
+
+                <div class="field" style="margin-bottom:0">
+                  <label for="coUtr">UPI Reference Number *</label>
+                  <input type="text" id="coUtr" maxlength="22" value="${esc(state.coUtr)}" placeholder="Enter UPI Reference Number after paying ${rupee(amountNow)}" />
+                  <small style="display:block;font-size:11.5px;color:var(--muted);margin-top:4px;">After paying in GPay / PhonePe / Paytm, enter your <strong>UPI Reference Number</strong> above so we can verify your payment fast.</small>
+                </div>
+              </div>
+            </div>
+
+            <p class="co-err" id="coErr" hidden></p>
+            <div class="co-nav-row">
+              <button type="button" class="btn btn-outline" id="coBackToAddr">&larr; Edit Address</button>
+              <button type="submit" class="btn btn-primary btn-lg">
+                ${isCod ? `Submit COD Order (${rupee(amountNow)} Adv)` : `Submit Order (${rupee(amountNow)} Paid)`}
+              </button>
+            </div>
+          </form>
+          ${renderOrderSummaryPanel(totals, state.coPayMethod)}
+        </div>
+      `;
+
+      body.querySelectorAll("[data-select-pay]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const val = el.getAttribute("data-select-pay");
+          if (state.coPayMethod !== val) {
+            state.coPayMethod = val;
+            renderCheckout();
+          }
+        });
+      });
+
+      const copyText = (text) => {
+        if (navigator.clipboard?.writeText) {
+          return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        }
+        fallbackCopy(text);
+      };
+      const fallbackCopy = (text) => {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch { /* ignore */ }
+        ta.remove();
+      };
+
+      document.getElementById("copyUpiBtn")?.addEventListener("click", () => {
+        copyText(CFG.upiId);
+        toast(`UPI ID copied! Paste ${CFG.upiId} in Pay anyone & pay ${rupee(amountNow)}`);
+      });
+
+      // Copy UPI ID + show simple Pay Anyone instruction message + highlight UTR field
+      body.querySelectorAll("[data-upi-app]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const appName = btn.getAttribute("data-upi-app");
+          const guide = document.getElementById("upiGuideBox");
+          const utrInput = document.getElementById("coUtr");
+          const paySection = appName === "GPay" ? "GPay → Pay anyone" : appName === "PhonePe" ? "PhonePe → To Mobile / UPI ID" : appName === "Paytm" ? "Paytm → To UPI ID" : "your UPI app → Pay anyone";
+
+          copyText(CFG.upiId);
+
+          if (guide) {
+            guide.hidden = false;
+            guide.innerHTML =
+              `<strong>UPI ID copied!</strong> Paste <code>${esc(CFG.upiId)}</code> in <strong>${esc(paySection)}</strong>, ` +
+              `pay <strong>${rupee(amountNow)}</strong>, then fill the <strong>UPI Reference Number *</strong> below for payment confirmation.`;
+          }
+
+          if (utrInput) {
+            utrInput.classList.remove("utr-highlight");
+            void utrInput.offsetWidth;
+            utrInput.classList.add("utr-highlight");
+            utrInput.focus({ preventScroll: true });
+          }
+
+          toast(`UPI ID copied! Paste in ${paySection} & pay ${rupee(amountNow)}`);
+        });
+      });
+
+      document.getElementById("coBackToAddr")?.addEventListener("click", () => {
+        state.coUtr = document.getElementById("coUtr").value.trim();
+        state.coStep = 1;
+        renderCheckout();
+      });
+
+      document.getElementById("coPayForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const utr = document.getElementById("coUtr").value.trim();
+        const err = document.getElementById("coErr");
+        if (utr.length < 6) {
+          return showCoErr(
+            err,
+            `Please enter your UPI Reference Number after paying ${rupee(amountNow)} (min 6 characters).`
+          );
+        }
+
+        state.coUtr = utr;
+        const orderId = state.coPendingOrderId || `A3D-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const order = {
+          id: orderId,
+          createdAt: new Date().toISOString(),
+          statusIndex: 0, // Order Placed (Advance verification pending)
+          customerName: state.coAddress.name,
+          phone: state.coAddress.phone,
+          address: `${state.coAddress.line1}${state.coAddress.landmark ? ", " + state.coAddress.landmark : ""}, ${state.coAddress.city}, ${state.coAddress.state} - ${state.coAddress.pincode}`,
+          city: `${state.coAddress.city}, ${state.coAddress.state}`,
+          paymentMethod: state.coPayMethod,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          shipping: totals.shipping,
+          total: totals.total,
+          advanceAmount: amountNow,
+          balanceDue: amountLater,
+          utr,
+          items: state.cart.map((i) => ({
+            name: i.name,
+            qty: i.qty,
+            color: i.color,
+            size: i.size,
+            customText: i.customText,
+            price: i.unitPrice,
+          })),
+          eta: "Est. Dispatch: Within 24–72 hrs",
+        };
+
+        const existingSaved = loadJSON(STORAGE_ORDERS, []);
+        existingSaved.unshift(order);
+        saveJSON(STORAGE_ORDERS, existingSaved);
+        state.orders = loadOrders();
+        state.coConfirmedOrder = order;
+
+        // Clear cart
+        state.cart = [];
+        state.couponCode = null;
+        saveJSON(STORAGE_CART, []);
+        saveJSON(STORAGE_COUPON, null);
+        renderCart();
+
+        state.coStep = 3;
+        renderCheckout();
+        toast(`Order ${orderId} confirmed!`);
+      });
+      return;
+    }
+
+    // Step 3: Order Confirmed
+    const o = state.coConfirmedOrder;
+    const isCod = o.paymentMethod === "cod";
+    const waText = encodeURIComponent(
+      `Hi ${CFG.businessName}! I just placed order *${o.id}*.\n` +
+        `Name: ${o.customerName}\n` +
+        `Method: ${isCod ? "COD (₹50 Advance)" : "Full Prepaid UPI"}\n` +
+        `Advance/Paid Now: ${rupee(o.advanceAmount)} (UPI Ref: ${o.utr})\n` +
+        `Balance on Delivery: ${rupee(o.balanceDue)}\n` +
+        `Items: ${o.items.map((i) => `${i.qty}x ${i.name} (${i.color})`).join(", ")}\n` +
+        `Address: ${o.address}`
+    );
+
+    body.innerHTML = `
+      <div class="confirm-wrap">
+        <div class="confirm-icon">✓</div>
+        <h3>Order Received — Verification Pending</h3>
+        <p style="margin:0;color:var(--muted)">Thank you, <strong>${esc(o.customerName)}</strong>. We saved your UPI Reference Number (<code>${esc(o.utr)}</code>). We will quickly confirm the <strong>${rupee(o.advanceAmount)}</strong> credit in our UPI app and start 3D printing right away!</p>
+        <div class="confirm-id">Order ID: ${esc(o.id)}</div>
+
+        <div class="confirm-summary">
+          <div class="sum-row"><span>Payment Status</span><strong style="color:var(--accent-hover)">Pending UPI Verification</strong></div>
+          <div class="sum-row"><span>Payment Mode</span><strong>${isCod ? "Cash on Delivery (₹50 Advance)" : "Direct Full Payment (UPI)"}</strong></div>
+          <div class="sum-row"><span>Amount Submitted (UPI Ref: ${esc(o.utr)})</span><strong>${rupee(o.advanceAmount)}</strong></div>
+          <div class="sum-row"><span>Balance Payable on Delivery</span><strong style="color:var(--green)">${rupee(o.balanceDue)}</strong></div>
+          <div class="sum-row total"><span>Grand Total</span><span>${rupee(o.total)}</span></div>
+          <p style="margin:10px 0 0;font-size:12.5px;color:var(--muted)"><strong>Delivering to:</strong> ${esc(o.address)}</p>
+        </div>
+
+        <p style="margin:0 0 14px;font-size:13px;color:var(--ink-2)"><strong>Next step:</strong> Tap below to share your order &amp; UPI Reference Number on WhatsApp for fastest verification.</p>
+
+        <div class="confirm-actions">
+          <a href="https://wa.me/${esc(CFG.whatsappNumber)}?text=${waText}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-lg">Confirm on WhatsApp &rarr;</a>
+          <button type="button" class="btn btn-outline" id="printReceiptBtn">Print Receipt</button>
+          <button type="button" class="btn btn-dark" id="trackThisOrderBtn">Track This Order</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("printReceiptBtn")?.addEventListener("click", () => window.print());
+    document.getElementById("trackThisOrderBtn")?.addEventListener("click", () => {
+      document.getElementById("checkoutModal").hidden = true;
+      openTrackModal(o.id);
+    });
+  }
+
+  function showCoErr(el, msg) {
+    el.hidden = false;
+    el.textContent = msg;
+  }
+
+  /* --------------------------------------------------------------------------
+     Order Tracking Modal
+  -------------------------------------------------------------------------- */
+  const TRACK_STEPS = [
+    "Order Placed",
+    "Payment Verified",
+    "3D Printing in Studio",
+    "Quality Check & Packing",
+    "Shipped via Courier",
+    "Delivered",
+  ];
+
+  function openTrackModal(prefillId = "") {
+    document.getElementById("trackModal").hidden = false;
+    document.body.style.overflow = "hidden";
+    if (prefillId) {
+      document.getElementById("trackInput").value = prefillId;
+      renderTrackResult(prefillId);
+    }
+  }
+
+  function safeHttpUrl(url) {
+    const raw = String(url || "").trim();
+    return /^https?:\/\//i.test(raw) ? raw : "";
+  }
+
+  function renderTrackResult(rawId) {
+    const id = rawId.trim().toUpperCase();
+    const out = document.getElementById("trackResult");
+
+    // Check local orders + Admin local overrides + live Netlify cloud tracking map
+    const localOverrideTracking = loadJSON(STORAGE_ADMIN_OVERRIDE, null)?.orderTracking || {};
+    const cloudRecord = state.cloudTracking[id] || localOverrideTracking[id] || null;
+    const localOrder = state.orders.find((o) => o.id.toUpperCase() === id) || null;
+    const order = localOrder && cloudRecord
+      ? { ...localOrder, ...cloudRecord, items: cloudRecord.items?.length ? cloudRecord.items : localOrder.items }
+      : cloudRecord || localOrder;
+
+    if (!order) {
+      out.innerHTML = `<div class="track-card" style="text-align:center;color:var(--muted)">No order found for <strong>${esc(id)}</strong>. Check the ID or try <code>LC-2026-1001</code>.</div>`;
+      return;
+    }
+
+    const isVerified = Boolean(order.paymentVerified || order.statusIndex >= 1);
+    const trackUrl = safeHttpUrl(order.trackingUrl);
+
+    const stepsHtml = TRACK_STEPS.map((label, i) => {
+      const cls = i < order.statusIndex ? "done" : i === order.statusIndex ? "current" : "";
+      const sym = i < order.statusIndex ? "✓" : i + 1;
+      return `<div class="t-step ${cls}"><span class="t-dot">${sym}</span><span>${esc(label)}</span></div>`;
+    }).join("");
+
+    const shipmentBox =
+      order.courierName || order.trackingNumber || trackUrl
+        ? `<div class="shipment-box">
+            <div class="ship-head">
+              <div>
+                <span class="ship-label">Shipment Tracking</span>
+                <strong>${esc(order.courierName || "Courier Partner")}${order.trackingNumber ? ` &bull; <span class="mono-sm">${esc(order.trackingNumber)}</span>` : ""}</strong>
+              </div>
+              ${order.trackingNumber ? `<button type="button" class="btn btn-outline btn-sm" id="copyAwbBtn" data-awb="${esc(order.trackingNumber)}">Copy ID</button>` : ""}
+            </div>
+            ${
+              trackUrl
+                ? `<a href="${esc(trackUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-block">Track Shipment Live &nearr;</a>`
+                : `<small style="color:var(--muted)">Courier link will appear here as soon as your parcel is handed over.</small>`
+            }
+          </div>`
+        : "";
+
+    out.innerHTML = `
+      <div class="track-card">
+        <div class="track-meta">
+          <div>
+            <strong>${esc(order.id)}</strong> • ${esc(order.customerName)}
+            <div style="margin-top:4px;">
+              <span class="track-pay-pill ${isVerified ? "verified" : ""}">
+                ${isVerified ? "Payment Verified ✓" : "Pending UPI Verification"}
+              </span>
+            </div>
+          </div>
+          <div style="color:var(--green);font-weight:600">${esc(order.eta || "In progress")}</div>
+        </div>
+        <div class="track-steps">${stepsHtml}</div>
+        ${shipmentBox}
+        <div style="padding-top:10px;border-top:1px solid var(--border);font-size:13px;display:grid;gap:4px;">
+          <div><strong>Items:</strong> ${(order.items || []).map((i) => `${i.qty || 1}× ${esc(i.name)}`).join(", ")}</div>
+          <div><strong>Payment:</strong> ${order.paymentMethod === "cod" ? `COD — Advance ${rupee(order.advanceAmount)}, Balance on Delivery ${rupee(order.balanceDue)}` : `Direct Full Payment — ${rupee(order.total)}`}</div>
+          ${order.city ? `<div><strong>Destination:</strong> ${esc(order.city)}</div>` : ""}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("copyAwbBtn")?.addEventListener("click", (ev) => {
+      const awb = ev.currentTarget.getAttribute("data-awb");
+      navigator.clipboard?.writeText(awb).then(
+        () => toast(`Copied Tracking ID: ${awb}`),
+        () => toast(`Tracking ID: ${awb}`)
+      );
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+     Custom 3D Print Quote Calculator
+  -------------------------------------------------------------------------- */
+  function initCustomQuote() {
+    const matSel = document.getElementById("qMaterial");
+    const qualSel = document.getElementById("qQuality");
+    const swatches = document.getElementById("qColorSwatches");
+
+    matSel.innerHTML = CFG.customPrint.materials
+      .map((m) => `<option value="${esc(m.id)}">${esc(m.name)} — ${esc(m.note)}</option>`)
+      .join("");
+    qualSel.innerHTML = CFG.customPrint.qualities
+      .map((q) => `<option value="${esc(q.id)}" ${q.id === "standard" ? "selected" : ""}>${esc(q.name)} (${esc(q.desc)})</option>`)
+      .join("");
+    swatches.innerHTML = CFG.customPrint.colors
+      .map(
+        (c, i) => `<button type="button" class="swatch-choice ${i === state.qColorIdx ? "active" : ""}" style="background:${c.hex}" data-q-color="${i}" title="${esc(c.name)}" aria-label="${esc(c.name)}"></button>`
+      )
+      .join("");
+
+    swatches.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-q-color]");
+      if (!btn) return;
+      state.qColorIdx = Number(btn.getAttribute("data-q-color"));
+      swatches.querySelectorAll(".swatch-choice").forEach((el, idx) => el.classList.toggle("active", idx === state.qColorIdx));
+    });
+
+    const recalc = () => {
+      const mat = CFG.customPrint.materials.find((m) => m.id === matSel.value) || CFG.customPrint.materials[0];
+      const qual = CFG.customPrint.qualities.find((q) => q.id === qualSel.value) || CFG.customPrint.qualities[1];
+      const weight = Number(document.getElementById("qWeight").value) || 65;
+      const qty = Math.max(1, Math.min(100, Number(document.getElementById("qQty").value) || 1));
+      const infill = Number(document.getElementById("qInfill").value) || 20;
+      document.getElementById("qInfillLabel").textContent = `${infill}%`;
+
+      const infillFactor = 0.8 + (infill / 100) * 0.65;
+      const unitEst = CFG.customPrint.baseSetupFee + weight * CFG.customPrint.ratePerGramBase * mat.multiplier * qual.multiplier * infillFactor;
+      const bulkDiscount = qty >= 10 ? 0.85 : qty >= 5 ? 0.92 : 1.0;
+      const total = Math.round((unitEst * qty * bulkDiscount) / 10) * 10;
+
+      document.getElementById("qEstimatePrice").textContent = rupee(total);
+      document.getElementById("qEstimateRange").textContent =
+        qty > 1
+          ? `${rupee(Math.round(total / qty))}/unit${bulkDiscount < 1 ? " (batch discount applied!)" : ""} • Exact quote after file review`
+          : "Exact final quote confirmed after slicing your file";
+    };
+
+    ["qMaterial", "qQuality", "qWeight", "qQty", "qInfill"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", recalc);
+    });
+    recalc();
+
+    // File dropzone
+    const dz = document.getElementById("stlDropzone");
+    const fileInput = document.getElementById("stlFileInput");
+    const setFile = (file) => {
+      if (!file) return;
+      const maxBytes = 8 * 1024 * 1024;
+      if (file.size > maxBytes) {
+        state.qFile = null;
+        fileInput.value = "";
+        dz.classList.remove("has-file");
+        document.getElementById("dropzoneTitle").textContent = "File exceeds 8 MB direct upload limit";
+        document.getElementById("dropzoneMeta").textContent = "Please upload it to Google Drive and paste the link above instead.";
+        toast("File is over 8 MB — please paste a Drive link!");
+        return;
+      }
+      state.qFile = file;
+      dz.classList.add("has-file");
+      document.getElementById("dropzoneTitle").textContent = `Selected: ${file.name}`;
+      document.getElementById("dropzoneMeta").textContent = `${(file.size / 1024 / 1024).toFixed(2)} MB • Ready to send`;
+    };
+    fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
+    dz.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dz.classList.add("dragover");
+    });
+    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+    dz.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dz.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      if (file) {
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          fileInput.files = dt.files;
+        } catch {
+          /* fallback for older browsers */
+        }
+        setFile(file);
+      }
+    });
+
+    // Submit custom order request (Netlify Forms -> emails straight to store owner!)
+    document.getElementById("customQuoteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const modelLink = document.getElementById("qModelLink").value.trim();
+      const name = document.getElementById("qName").value.trim();
+      const phone = document.getElementById("qPhone").value.replace(/\D/g, "");
+      const email = document.getElementById("qEmail").value.trim();
+      const notes = document.getElementById("qNotes").value.trim();
+      const fb = document.getElementById("qFeedback");
+      const submitBtn = document.getElementById("qSubmitBtn");
+
+      if (!modelLink && !state.qFile) {
+        fb.hidden = false;
+        fb.className = "quote-feedback error";
+        fb.textContent = "Please paste a 3D model link OR upload a 3D file (.STL / .OBJ / .3MF / .STEP / .ZIP).";
+        return;
+      }
+      if (name.length < 2) {
+        fb.hidden = false;
+        fb.className = "quote-feedback error";
+        fb.textContent = "Please enter your name.";
+        return;
+      }
+      if (!/^[6-9]\d{9}$/.test(phone) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        fb.hidden = false;
+        fb.className = "quote-feedback error";
+        fb.textContent = "Please provide a valid 10-digit mobile number or email address so we can send your quote.";
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        fb.hidden = false;
+        fb.className = "quote-feedback error";
+        fb.textContent = "Please enter a valid email address where we can send your quote.";
+        return;
+      }
+
+      const quoteId = `A3D-${Math.floor(1000 + Math.random() * 9000)}`;
+      const mat = CFG.customPrint.materials.find((m) => m.id === matSel.value);
+      const color = CFG.customPrint.colors[state.qColorIdx];
+      const est = document.getElementById("qEstimatePrice").textContent;
+      document.getElementById("qHiddenId").value = quoteId;
+      document.getElementById("qHiddenColor").value = color.name;
+      document.getElementById("qHiddenEst").value = est;
+
+      const summaryText =
+        `Quote Request ID: ${quoteId}\n` +
+        `Name: ${name}\n` +
+        `Email: ${email}\n` +
+        `WhatsApp/Phone: ${phone || "Not provided"}\n` +
+        `Model Link: ${modelLink || "None"}\n` +
+        `File Attached: ${state.qFile ? state.qFile.name : "None"}\n` +
+        `Material: ${mat.name} | Color: ${color.name}\n` +
+        `Infill: ${document.getElementById("qInfill").value}% | Qty: ${document.getElementById("qQty").value}\n` +
+        `Ballpark Estimate: ${est}\n` +
+        `Notes: ${notes || "None"}`;
+
+      const mailtoHref = `mailto:${encodeURIComponent(CFG.supportEmail)}?subject=${encodeURIComponent(`Custom 3D Print Quote — ${quoteId}`)}&body=${encodeURIComponent(summaryText)}`;
+      const waMsg = encodeURIComponent(`Hi ${CFG.businessName}! ${summaryText}`);
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Sending...";
+
+      let sentToNetlify = false;
+      try {
+        // NOTE: Do NOT set Content-Type header manually when sending FormData with files.
+        const res = await fetch("/", { method: "POST", body: new FormData(form) });
+        if (res.ok && !res.redirected && res.status === 200) {
+          // Local Python http.server returns 501 for POST; Netlify returns 200.
+          sentToNetlify = true;
+        }
+      } catch {
+        sentToNetlify = false;
+      }
+
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Send for Quote";
+
+      fb.hidden = false;
+      fb.className = "quote-feedback";
+      const modelDesc = modelLink ? `link` : `${esc(state.qFile.name)}`;
+
+      if (sentToNetlify) {
+        fb.innerHTML =
+          `<strong>Request ${quoteId} sent!</strong> We received your ${modelDesc} and will email the exact quote to <strong>${esc(email)}</strong>${phone ? ` (or WhatsApp <strong>${esc(phone)}</strong>)` : ""}. ` +
+          `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:10px;">` +
+          `<a href="https://wa.me/${esc(CFG.whatsappNumber)}?text=${waMsg}" target="_blank" rel="noopener" style="text-decoration:underline;font-weight:700;">Also ping on WhatsApp &rarr;</a>` +
+          `</div>`;
+        toast(`Custom order ${quoteId} emailed to ${CFG.businessName}!`);
+      } else {
+        fb.innerHTML =
+          `<strong>Request ${quoteId} prepared!</strong> (Email auto-send activates once deployed on Netlify.) Send it right now via: ` +
+          `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:12px;">` +
+          `<a href="${mailtoHref}" style="text-decoration:underline;font-weight:700;">Open in Email App &rarr;</a>` +
+          `<a href="https://wa.me/${esc(CFG.whatsappNumber)}?text=${waMsg}" target="_blank" rel="noopener" style="text-decoration:underline;font-weight:700;">Send on WhatsApp &rarr;</a>` +
+          `</div>`;
+        toast(`Custom request ${quoteId} ready to send!`);
+      }
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+     Global Event Listeners
+  -------------------------------------------------------------------------- */
+  function bindEvents() {
+    // Category clicks anywhere
+    document.addEventListener("click", (e) => {
+      const catEl = e.target.closest("[data-cat]");
+      if (catEl) {
+        const scroll = !catEl.closest("#shopFilterPills");
+        selectCategory(catEl.getAttribute("data-cat"), scroll);
+        return;
+      }
+
+      const openProd = e.target.closest("[data-open-product]");
+      if (openProd) {
+        openProductModal(openProd.getAttribute("data-open-product"));
+        return;
+      }
+
+      const quickAdd = e.target.closest("[data-quick-add]");
+      if (quickAdd) {
+        const id = quickAdd.getAttribute("data-quick-add");
+        const p = getProduct(id);
+        if (p && p.customizable) {
+          openProductModal(id);
+          toast("Add your custom text/note first!");
+        } else {
+          addToCart(id);
+        }
+        return;
+      }
+
+      const srPick = e.target.closest("[data-sr-pick]");
+      if (srPick) {
+        document.getElementById("searchResults").hidden = true;
+        openProductModal(srPick.getAttribute("data-sr-pick"));
+        return;
+      }
+
+      // Product modal internal actions
+      const pmColor = e.target.closest("[data-pm-color]");
+      if (pmColor) {
+        state.pmColorIdx = Number(pmColor.getAttribute("data-pm-color"));
+        renderProductModal();
+        return;
+      }
+      const pmSize = e.target.closest("[data-pm-size]");
+      if (pmSize) {
+        state.pmSizeIdx = Number(pmSize.getAttribute("data-pm-size"));
+        renderProductModal();
+        return;
+      }
+      const pmQty = e.target.closest("[data-pm-qty]");
+      if (pmQty) {
+        state.pmQty = Math.max(1, state.pmQty + Number(pmQty.getAttribute("data-pm-qty")));
+        renderProductModal();
+        return;
+      }
+      if (e.target.closest("#pmAddCartBtn")) {
+        addToCart(state.pmProductId, {
+          colorIdx: state.pmColorIdx,
+          sizeIdx: state.pmSizeIdx,
+          qty: state.pmQty,
+          customText: state.pmCustomText,
+        });
+        document.getElementById("productModal").hidden = true;
+        document.body.style.overflow = "";
+        return;
+      }
+      if (e.target.closest("#pmBuyNowBtn")) {
+        addToCart(state.pmProductId, {
+          colorIdx: state.pmColorIdx,
+          sizeIdx: state.pmSizeIdx,
+          qty: state.pmQty,
+          customText: state.pmCustomText,
+        });
+        document.getElementById("productModal").hidden = true;
+        openCheckout();
+        return;
+      }
+
+      // Cart item controls
+      const qtyKey = e.target.closest("[data-qty-key]");
+      if (qtyKey) {
+        updateCartQty(qtyKey.getAttribute("data-qty-key"), Number(qtyKey.getAttribute("data-delta")));
+        return;
+      }
+      const rmKey = e.target.closest("[data-remove-key]");
+      if (rmKey) {
+        removeCartItem(rmKey.getAttribute("data-remove-key"));
+        return;
+      }
+
+      // Close modal buttons
+      const closeMod = e.target.closest("[data-close-modal]");
+      if (closeMod) {
+        document.getElementById(closeMod.getAttribute("data-close-modal")).hidden = true;
+        document.body.style.overflow = "";
+        return;
+      }
+
+      if (e.target.closest("[data-close-menu]")) {
+        closeMobileMenu();
+        return;
+      }
+
+      const closeSh = e.target.closest("[data-close-sheet]");
+      if (closeSh) {
+        closeSheet(closeSh.getAttribute("data-close-sheet"));
+        return;
+      }
+
+      const quickExplore = e.target.closest("[data-quick-explore]");
+      if (quickExplore) {
+        const mode = quickExplore.getAttribute("data-quick-explore");
+        resetAllFilters();
+        if (mode === "under500") state.priceRange = "under500";
+        if (mode === "custom") state.customOnly = true;
+        if (mode === "fast") state.fastOnly = true;
+        if (mode === "toprated") state.sort = "rating";
+        renderCategoryNavs();
+        renderCatalog();
+        closeSheet("catSheet");
+        document.getElementById("shop").scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+
+      const clearChip = e.target.closest("[data-clear-filter]");
+      if (clearChip) {
+        const key = clearChip.getAttribute("data-clear-filter");
+        if (key === "category") state.category = "All";
+        if (key === "priceRange") { state.priceRange = "all"; state.under500 = false; }
+        if (key === "under500") state.under500 = false;
+        if (key === "customOnly") state.customOnly = false;
+        if (key === "fastOnly") state.fastOnly = false;
+        if (key === "sort") state.sort = "featured";
+        if (key === "search") {
+          state.search = "";
+          document.getElementById("globalSearch").value = "";
+        }
+        renderCategoryNavs();
+        renderCatalog();
+        return;
+      }
+
+      if (e.target.closest("#afClearAllBtn")) {
+        resetAllFilters();
+        return;
+      }
+
+      // Filter Bottom Sheet interactive controls
+      const sfSort = e.target.closest("[data-sf-sort]");
+      if (sfSort) {
+        state.sort = sfSort.getAttribute("data-sf-sort");
+        renderCatalog();
+        renderFilterSheet();
+        return;
+      }
+      const sfCat = e.target.closest("[data-sf-cat]");
+      if (sfCat) {
+        state.category = sfCat.getAttribute("data-sf-cat");
+        renderCategoryNavs();
+        renderCatalog();
+        renderFilterSheet();
+        return;
+      }
+      const sfPrice = e.target.closest("[data-sf-price]");
+      if (sfPrice) {
+        const val = sfPrice.getAttribute("data-sf-price");
+        state.priceRange = val;
+        state.under500 = val === "under500";
+        renderCatalog();
+        renderFilterSheet();
+      }
+    });
+
+    // Click backdrop to close modals
+    document.querySelectorAll(".modal-backdrop").forEach((bd) => {
+      bd.addEventListener("click", (e) => {
+        if (e.target === bd) {
+          bd.hidden = true;
+          document.body.style.overflow = "";
+        }
+      });
+    });
+
+    // Search input
+    const searchInput = document.getElementById("globalSearch");
+    const searchClearBtn = document.getElementById("searchClearBtn");
+    searchInput.addEventListener("input", () => {
+      state.search = searchInput.value;
+      if (searchClearBtn) searchClearBtn.hidden = !state.search.trim();
+      renderSearchDropdown();
+      renderCatalog();
+    });
+    searchClearBtn?.addEventListener("click", () => {
+      searchInput.value = "";
+      state.search = "";
+      searchClearBtn.hidden = true;
+      document.getElementById("searchResults").hidden = true;
+      renderCatalog();
+      searchInput.focus();
+    });
+    searchInput.addEventListener("focus", renderSearchDropdown);
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".search-wrap")) {
+        document.getElementById("searchResults").hidden = true;
+      }
+    });
+
+    // Shop filters
+    document.getElementById("under500Toggle").addEventListener("change", (e) => {
+      state.under500 = e.target.checked;
+      state.priceRange = e.target.checked ? "under500" : "all";
+      renderCatalog();
+    });
+    document.getElementById("customOnlyToggle").addEventListener("change", (e) => {
+      state.customOnly = e.target.checked;
+      renderCatalog();
+    });
+    document.getElementById("fastDispatchToggle")?.addEventListener("change", (e) => {
+      state.fastOnly = e.target.checked;
+      renderCatalog();
+    });
+    document.getElementById("sortSelect").addEventListener("change", (e) => {
+      state.sort = e.target.value;
+      renderCatalog();
+    });
+    document.getElementById("resetFiltersBtn").addEventListener("click", resetAllFilters);
+
+    // Filter sheet toggles & actions
+    document.getElementById("sfCustomToggle")?.addEventListener("change", (e) => {
+      state.customOnly = e.target.checked;
+      renderCatalog();
+      renderFilterSheet();
+    });
+    document.getElementById("sfFastToggle")?.addEventListener("change", (e) => {
+      state.fastOnly = e.target.checked;
+      renderCatalog();
+      renderFilterSheet();
+    });
+    document.getElementById("sfResetBtn")?.addEventListener("click", () => {
+      resetAllFilters();
+      renderFilterSheet();
+    });
+    document.getElementById("sfApplyBtn")?.addEventListener("click", () => {
+      closeSheet("filterSheet");
+      document.getElementById("shop").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    // Sheet triggers & backdrops
+    document.getElementById("mbnCatsBtn")?.addEventListener("click", () => openSheet("catSheet"));
+    document.getElementById("openAllCatsSheetBtn")?.addEventListener("click", () => openSheet("catSheet"));
+    document.getElementById("openFilterSheetBtn")?.addEventListener("click", () => openSheet("filterSheet"));
+    document.getElementById("catSheetBackdrop")?.addEventListener("click", () => closeSheet("catSheet"));
+    document.getElementById("filterSheetBackdrop")?.addEventListener("click", () => closeSheet("filterSheet"));
+
+    // Drawers
+    document.getElementById("openCartBtn").addEventListener("click", openCart);
+    document.getElementById("mbnCartBtn").addEventListener("click", openCart);
+    document.getElementById("closeCartBtn").addEventListener("click", closeCart);
+    document.getElementById("cartBackdrop").addEventListener("click", closeCart);
+
+    document.getElementById("openMenuBtn").addEventListener("click", openMobileMenu);
+    document.getElementById("menuBackdrop").addEventListener("click", closeMobileMenu);
+
+    // Track Order triggers
+    ["openTrackBtn", "mobileTrackBtn", "footerTrackBtn", "mobileHeaderTrackBtn", "sheetTrackBtn"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("click", () => {
+        closeMobileMenu();
+        closeSheet("catSheet");
+        openTrackModal();
+      });
+    });
+    document.getElementById("fillDemoOrderBtn").addEventListener("click", () => {
+      document.getElementById("trackInput").value = "LC-2026-1001";
+      renderTrackResult("LC-2026-1001");
+    });
+    document.getElementById("trackForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      renderTrackResult(document.getElementById("trackInput").value);
+    });
+
+    // Keyboard shortcuts: "/" focuses search, Escape closes modals/drawers/sheets
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+        searchInput.focus();
+      } else if (e.key === "Escape") {
+        document.getElementById("searchResults").hidden = true;
+        document.querySelectorAll(".modal-backdrop").forEach((m) => (m.hidden = true));
+        closeSheet("catSheet");
+        closeSheet("filterSheet");
+        closeCart();
+        closeMobileMenu();
+        document.body.style.overflow = "";
+      }
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+     Apply Admin Overrides (Local Preview + Optional Netlify Cloud Sync)
+  -------------------------------------------------------------------------- */
+  const STORAGE_ADMIN_OVERRIDE = "layercraft_admin_store_v1";
+
+  function applyStoreOverrides(data) {
+    if (!data || typeof data !== "object") return;
+    if (Array.isArray(data.products) && data.products.length > 0) {
+      PRODUCTS.splice(0, PRODUCTS.length, ...data.products);
+    }
+    if (data.coupons && typeof data.coupons === "object") {
+      CFG.coupons = data.coupons;
+    }
+    if (data.settings && typeof data.settings === "object") {
+      Object.assign(CFG, data.settings);
+    }
+    if (data.orderTracking && typeof data.orderTracking === "object") {
+      state.cloudTracking = { ...state.cloudTracking, ...data.orderTracking };
+    }
+  }
+
+  async function syncCloudOverrides() {
+    try {
+      const res = await fetch("/api/store", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json && json.data) {
+        applyStoreOverrides(json.data);
+        hydrateConfigBindings();
+        renderCategoryNavs();
+        renderCatalog();
+        renderCart();
+      }
+    } catch {
+      /* Local static preview — ignore silently */
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Init
+  -------------------------------------------------------------------------- */
+  applyStoreOverrides(loadJSON(STORAGE_ADMIN_OVERRIDE, null));
+  hydrateConfigBindings();
+  renderCategoryNavs();
+  renderCatalog();
+  renderCart();
+  initCustomQuote();
+  bindEvents();
+  syncCloudOverrides();
+})();
