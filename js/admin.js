@@ -45,6 +45,7 @@
     coupons: {},
     settings: {},
     orders: [],
+    cloudOrders: [],
     prodSearch: "",
     prodCat: "All",
   };
@@ -128,6 +129,77 @@
     renderAll();
   }
 
+  function getAdminPassword() {
+    let saved = "";
+    try { saved = sessionStorage.getItem(SESSION_ADMIN_PWD) || ""; } catch { /* ignore */ }
+    const inputVal = document.getElementById("cloudAdminPwd")?.value || "";
+    return saved || inputVal;
+  }
+
+  function copyText(text, successMsg) {
+    const done = () => toast(successMsg || "Copied!");
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(done, () => {
+        fallbackCopyText(text);
+        done();
+      });
+      return;
+    }
+    fallbackCopyText(text);
+    done();
+  }
+
+  function fallbackCopyText(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch { /* ignore */ }
+    ta.remove();
+  }
+
+  function formatOrderDate(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  function mergeOrderLists(base, incoming) {
+    const mergedMap = new Map();
+    const put = (o) => {
+      if (!o || !o.id) return;
+      const key = o.id.toUpperCase();
+      const prev = mergedMap.get(key) || {};
+      const next = { ...prev };
+      Object.entries(o).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && !(v === "" && prev[k])) {
+          next[k] = v;
+        }
+      });
+      // Keep richer items array (with color/size/customText/price) if incoming is sparse
+      if (Array.isArray(o.items) && o.items.length > 0) {
+        const incomingHasMeta = o.items.some((i) => i.color || i.size || i.customText);
+        const prevHasMeta = Array.isArray(prev.items) && prev.items.some((i) => i.color || i.size || i.customText);
+        next.items = !incomingHasMeta && prevHasMeta ? prev.items : o.items;
+      }
+      mergedMap.set(key, next);
+    };
+    base.forEach(put);
+    incoming.forEach(put);
+    return Array.from(mergedMap.values()).sort((a, b) =>
+      String(b?.createdAt || "").localeCompare(String(a?.createdAt || ""))
+    );
+  }
+
   function loadOrders() {
     let saved = [];
     try {
@@ -135,16 +207,10 @@
     } catch {
       saved = [];
     }
-    const overrideTracking = loadLocalOverride()?.orderTracking || {};
-    const mergedMap = new Map();
-    DEFAULT_CFG.demoOrders.forEach((o) => mergedMap.set(o.id.toUpperCase(), deepClone(o)));
-    Object.values(overrideTracking).forEach((o) => {
-      if (o && o.id) mergedMap.set(o.id.toUpperCase(), { ...(mergedMap.get(o.id.toUpperCase()) || {}), ...o });
-    });
-    saved.forEach((o) => {
-      if (o && o.id) mergedMap.set(o.id.toUpperCase(), { ...(mergedMap.get(o.id.toUpperCase()) || {}), ...o });
-    });
-    state.orders = Array.from(mergedMap.values());
+    const overrideTracking = Object.values(loadLocalOverride()?.orderTracking || {});
+    const base = mergeOrderLists(DEFAULT_CFG.demoOrders, overrideTracking);
+    const withLocal = mergeOrderLists(base, saved);
+    state.orders = mergeOrderLists(withLocal, state.cloudOrders);
   }
 
   function safeHttpUrl(url) {
@@ -172,10 +238,76 @@
         trackingNumber: o.trackingNumber || "",
         trackingUrl: safeHttpUrl(o.trackingUrl),
         eta: o.eta || "",
-        items: Array.isArray(o.items) ? o.items : [],
+        items: Array.isArray(o.items)
+          ? o.items.map((i) => ({ name: i.name, qty: i.qty || 1, color: i.color || "", size: i.size || "", price: Number(i.price) || 0 }))
+          : [],
       };
     });
     return map;
+  }
+
+  async function fetchCloudOrders({ silent = false } = {}) {
+    if (!cloudAvailable) return false;
+    const pwd = getAdminPassword();
+    if (!pwd) return false;
+    try {
+      const res = await fetch("/api/store", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Password": pwd,
+          "X-Admin-Action": "list-orders",
+        },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !Array.isArray(data.orders)) {
+        if (!silent) toast(data.error || "Could not load orders from Netlify.");
+        return false;
+      }
+      state.cloudOrders = data.orders;
+      loadOrders();
+      renderCounts();
+      renderOrders();
+      if (!silent) toast(`Loaded ${data.orders.length} live order${data.orders.length === 1 ? "" : "s"} from Netlify!`);
+      return true;
+    } catch {
+      if (!silent) toast("Could not reach Netlify to refresh orders.");
+      return false;
+    }
+  }
+
+  async function syncOrderToCloud(orderObj) {
+    if (!cloudAvailable) return false;
+    const pwd = getAdminPassword();
+    if (!pwd) return false;
+    try {
+      const res = await fetch("/api/store", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Password": pwd,
+          "X-Admin-Action": "save-order",
+        },
+        body: JSON.stringify({ order: orderObj }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok && data.order) {
+        const idUpper = data.order.id.toUpperCase();
+        const idx = state.cloudOrders.findIndex((o) => (o.id || "").toUpperCase() === idUpper);
+        if (idx !== -1) state.cloudOrders[idx] = data.order;
+        else state.cloudOrders.unshift(data.order);
+        loadOrders();
+        renderCounts();
+        renderOrders();
+        return true;
+      }
+      toast(data.error || "Saved locally, but failed to sync to Netlify.");
+      return false;
+    } catch {
+      toast("Saved locally (Netlify unreachable right now).");
+      return false;
+    }
   }
 
   function saveOrderRecord(orderObj) {
@@ -193,7 +325,13 @@
       saved.unshift(orderObj);
     }
     localStorage.setItem(STORAGE_ORDERS, JSON.stringify(saved));
-    // Also mirror public tracking fields inside local override so index.html updates immediately
+
+    const cIdx = state.cloudOrders.findIndex((o) => (o.id || "").toUpperCase() === idUpper);
+    if (cIdx !== -1) {
+      state.cloudOrders[cIdx] = { ...state.cloudOrders[cIdx], ...orderObj };
+    }
+
+    // Also mirror ONLY non-PII public tracking fields inside local override so index.html updates immediately
     const existingOverride = loadLocalOverride() || {};
     loadOrders();
     try {
@@ -213,7 +351,7 @@
     }
   }
 
-  function saveOrderStatus(orderId, newIndex) {
+  async function saveOrderStatus(orderId, newIndex) {
     const existing = state.orders.find((o) => o.id.toUpperCase() === orderId.toUpperCase());
     if (!existing) return;
     const updated = {
@@ -224,7 +362,8 @@
     saveOrderRecord(updated);
     renderOrders();
     renderCounts();
-    toast(`Order ${orderId} updated to "${TRACK_STEPS[newIndex]}"`);
+    const synced = await syncOrderToCloud(updated);
+    toast(`Order ${orderId} updated to "${TRACK_STEPS[newIndex]}"${synced ? " (live!)" : ""}`);
   }
 
   function unlockAdminShell(sessionPwd = "") {
@@ -234,6 +373,7 @@
       try { sessionStorage.setItem(SESSION_ADMIN_PWD, sessionPwd); } catch { /* ignore */ }
       const cloudPwdInput = document.getElementById("cloudAdminPwd");
       if (cloudPwdInput) cloudPwdInput.value = sessionPwd;
+      if (cloudAvailable) fetchCloudOrders({ silent: true });
     }
   }
 
@@ -325,6 +465,9 @@
     document.querySelectorAll(".adm-panel").forEach((p) => {
       p.hidden = p.id !== `panel-${name}`;
     });
+    if (name === "orders" && cloudAvailable) {
+      fetchCloudOrders({ silent: true });
+    }
   }
 
   /* --------------------------------------------------------------------------
@@ -458,32 +601,158 @@
     document.getElementById("sEmail").value = s.supportEmail || "";
   }
 
+  function formatShippingLabel(o) {
+    const lines = [
+      `Order ID: ${o.id}`,
+      `Name: ${o.customerName || "Customer"}`,
+    ];
+    if (o.phone) lines.push(`Phone: ${o.phone}`);
+    if (o.email) lines.push(`Email: ${o.email}`);
+    const addrMain = o.addressLine1 || o.address || o.city || "";
+    if (addrMain) lines.push(`Address: ${addrMain}`);
+    if (o.landmark && !String(addrMain).toLowerCase().includes(String(o.landmark).toLowerCase())) {
+      lines.push(`Landmark: ${o.landmark}`);
+    }
+    const cityState = [o.cityName, o.stateName].filter(Boolean).join(", ") || o.city || "";
+    if (cityState && !String(addrMain).includes(cityState)) lines.push(`City/State: ${cityState}`);
+    if (o.pincode && !String(addrMain).includes(String(o.pincode))) lines.push(`PIN Code: ${o.pincode}`);
+    if (o.paymentMethod === "cod") {
+      lines.push(`COD Balance to Collect: ${rupee(o.balanceDue)}`);
+    } else {
+      lines.push(`Payment: Prepaid Full (${rupee(o.total)})`);
+    }
+    return lines.join("\n");
+  }
+
   function renderOrders() {
     const wrap = document.getElementById("admOrderList");
     if (state.orders.length === 0) {
-      wrap.innerHTML = `<div class="adm-card" style="text-align:center;color:var(--muted)">No orders recorded yet. Click <strong>+ Add Order Manually</strong> to add a WhatsApp order.</div>`;
+      wrap.innerHTML = `<div class="adm-card" style="text-align:center;color:var(--muted)">No orders recorded yet. New customer orders placed on your site appear here automatically, or click <strong>+ Add Order Manually</strong> to add a WhatsApp order.</div>`;
       return;
     }
     wrap.innerHTML = state.orders
       .map((o) => {
         const isVerified = Boolean(o.paymentVerified || o.statusIndex >= 1);
         const safeUrl = safeHttpUrl(o.trackingUrl);
+        const placedStr = formatOrderDate(o.createdAt);
+        const rawDigits = String(o.phone || "").replace(/\D/g, "");
+        const hasRealPhone = rawDigits.length >= 10 && !String(o.phone || "").includes("X");
+        const waPhone = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
+        const waMsg = encodeURIComponent(`Hi ${o.customerName || ""}, regarding your ATOM3D order ${o.id}: `);
+
+        const primaryAddr = o.addressLine1 || o.address || "";
+        const showLandmark = o.landmark && o.landmark.trim();
+        const cityStateLine = [o.cityName, o.stateName].filter(Boolean).join(", ") || o.city || "";
+        const showCityState = cityStateLine && (!primaryAddr || !primaryAddr.includes(cityStateLine));
+        const showPincode = o.pincode && (!primaryAddr || !primaryAddr.includes(String(o.pincode)));
+        const hasAnyFullAddr = Boolean(o.addressLine1 || o.address || o.landmark || o.pincode);
+
+        const subtotalVal = Number(o.subtotal) > 0 ? Number(o.subtotal) : null;
+        const discountVal = Number(o.discount) > 0 ? Number(o.discount) : 0;
+        const shippingVal = o.shipping !== undefined && o.shipping !== null ? Number(o.shipping) : null;
+        const itemsList = Array.isArray(o.items) ? o.items : [];
+
         return `
         <div class="order-card" data-order-card="${esc(o.id)}">
           <div class="oc-top">
             <div>
-              <strong class="mono">${esc(o.id)}</strong> &bull; ${esc(o.customerName)}
-              <span class="pay-status-pill ${isVerified ? "verified" : ""}">
-                ${isVerified ? "Payment Verified ✓" : "Pending Verification"}
-              </span>
-              <div class="oc-meta">${esc(o.city || "")} &bull; ${o.paymentMethod === "cod" ? `COD (Adv ${rupee(o.advanceAmount)}, Bal ${rupee(o.balanceDue)})` : `Full Payment (${rupee(o.total)})`} ${o.utr ? `&bull; UPI Ref: <span class="mono">${esc(o.utr)}</span>` : ""}</div>
+              <div class="oc-id-row">
+                <strong class="mono">${esc(o.id)}</strong> &bull; <strong>${esc(o.customerName)}</strong>
+                <span class="pay-status-pill ${isVerified ? "verified" : ""}">
+                  ${isVerified ? "Payment Verified ✓" : "Pending Verification"}
+                </span>
+              </div>
+              <div class="oc-date">${placedStr ? `Placed: ${esc(placedStr)}` : "Placed date not recorded"}</div>
             </div>
             <select class="input select-fit" data-order-status="${esc(o.id)}">
               ${TRACK_STEPS.map((st, idx) => `<option value="${idx}" ${idx === o.statusIndex ? "selected" : ""}>${idx + 1}. ${esc(st)}</option>`).join("")}
             </select>
           </div>
-          <div class="oc-meta">
-            <strong>Items:</strong> ${(o.items || []).map((i) => `${i.qty || 1}× ${esc(i.name)}`).join(", ")}
+
+          <div class="oc-info-grid">
+            <div class="oc-info-box">
+              <div class="oc-info-head">
+                <span class="oc-info-label">Customer &amp; Contact</span>
+              </div>
+              <div class="oc-detail-row"><span>Name</span><strong>${esc(o.customerName || "—")}</strong></div>
+              <div class="oc-detail-row"><span>Phone</span><strong class="mono">${o.phone ? esc(o.phone) : `<em class="oc-muted">Not provided</em>`}</strong></div>
+              <div class="oc-detail-row"><span>Email</span><strong>${o.email ? `<a href="mailto:${esc(o.email)}" style="text-decoration:underline">${esc(o.email)}</a>` : `<em class="oc-muted">Not provided</em>`}</strong></div>
+              ${
+                hasRealPhone
+                  ? `<div class="oc-contact-links">
+                      <a href="tel:${esc(rawDigits)}" class="oc-mini-link">Call</a>
+                      <a href="https://wa.me/${esc(waPhone)}?text=${waMsg}" target="_blank" rel="noopener noreferrer" class="oc-mini-link wa">WhatsApp</a>
+                    </div>`
+                  : ""
+              }
+            </div>
+
+            <div class="oc-info-box">
+              <div class="oc-info-head">
+                <span class="oc-info-label">Delivery Address</span>
+                <button type="button" class="oc-link-btn" data-copy-address="${esc(o.id)}">Copy Label</button>
+              </div>
+              ${
+                primaryAddr
+                  ? `<p class="oc-addr-text">${esc(primaryAddr)}</p>`
+                  : cityStateLine
+                    ? `<p class="oc-addr-text">${esc(cityStateLine)}</p>`
+                    : `<p class="oc-muted" style="margin:0">Address not provided</p>`
+              }
+              ${showLandmark ? `<div class="oc-landmark"><strong>Landmark:</strong> ${esc(o.landmark)}</div>` : ""}
+              ${showCityState ? `<div class="oc-muted">${esc(cityStateLine)}</div>` : ""}
+              ${showPincode ? `<div class="oc-detail-row" style="margin-top:4px"><span>PIN Code</span><strong class="mono">${esc(o.pincode)}</strong></div>` : ""}
+              ${!hasAnyFullAddr ? `<div class="oc-muted" style="margin-top:4px">Only city/state saved (older or demo order).</div>` : ""}
+            </div>
+
+            <div class="oc-info-box">
+              <div class="oc-info-head">
+                <span class="oc-info-label">Payment Details</span>
+              </div>
+              <div class="oc-detail-row"><span>Mode</span><strong>${o.paymentMethod === "cod" ? "COD (Advance + Balance)" : "Full Prepaid (UPI)"}</strong></div>
+              <div class="oc-detail-row">
+                <span>UPI Reference No.</span>
+                <strong>
+                  ${
+                    o.utr
+                      ? `<span class="oc-utr-row"><span class="mono">${esc(o.utr)}</span><button type="button" class="oc-link-btn" data-copy-utr="${esc(o.utr)}">Copy</button></span>`
+                      : `<em class="oc-muted">Not provided</em>`
+                  }
+                </strong>
+              </div>
+              ${subtotalVal !== null ? `<div class="oc-detail-row"><span>Subtotal</span><strong>${rupee(subtotalVal)}</strong></div>` : ""}
+              ${discountVal > 0 ? `<div class="oc-detail-row"><span>Discount${o.couponCode ? ` (${esc(o.couponCode)})` : ""}</span><strong style="color:var(--green)">−${rupee(discountVal)}</strong></div>` : ""}
+              ${shippingVal !== null ? `<div class="oc-detail-row"><span>Shipping</span><strong>${shippingVal === 0 ? "FREE" : rupee(shippingVal)}</strong></div>` : ""}
+              <div class="oc-detail-row total-row"><span>Grand Total</span><strong>${rupee(o.total)}</strong></div>
+              ${
+                o.paymentMethod === "cod"
+                  ? `<div class="oc-detail-row"><span>Advance Paid</span><strong>${rupee(o.advanceAmount)}</strong></div>
+                     <div class="oc-detail-row"><span>Balance on Delivery</span><strong style="color:var(--accent-hover)">${rupee(o.balanceDue)}</strong></div>`
+                  : `<div class="oc-detail-row"><span>Paid Now</span><strong style="color:var(--green)">${rupee(o.advanceAmount || o.total)}</strong></div>`
+              }
+            </div>
+          </div>
+
+          <div class="oc-items-box">
+            <span class="oc-info-label">Items Ordered (${itemsList.reduce((s, i) => s + (Number(i.qty) || 1), 0)})</span>
+            <ul class="oc-items-list">
+              ${itemsList
+                .map((i) => {
+                  const qty = Number(i.qty) || 1;
+                  const variants = [i.color ? `Color: ${i.color}` : "", i.size ? `Size: ${i.size}` : ""].filter(Boolean).join(" • ");
+                  const linePrice = Number(i.price) > 0 ? rupee(Number(i.price) * qty) : "";
+                  return `
+                  <li class="oc-item-row">
+                    <div>
+                      <strong>${qty}× ${esc(i.name)}</strong>
+                      ${variants ? `<div class="oc-item-meta">${esc(variants)}</div>` : ""}
+                      ${i.customText ? `<div class="oc-item-note">Custom Note: "${esc(i.customText)}"</div>` : ""}
+                    </div>
+                    ${linePrice ? `<strong class="mono">${linePrice}</strong>` : ""}
+                  </li>`;
+                })
+                .join("")}
+            </ul>
           </div>
 
           <div class="oc-track-box">
@@ -892,6 +1161,18 @@
       toast("Store settings saved!");
     });
 
+    // Refresh Orders button
+    document.getElementById("refreshOrdersBtn")?.addEventListener("click", async () => {
+      if (cloudAvailable) {
+        await fetchCloudOrders({ silent: false });
+      } else {
+        loadOrders();
+        renderCounts();
+        renderOrders();
+        toast("Refreshed local preview orders.");
+      }
+    });
+
     // Add / Update Order Manually (for WhatsApp orders placed on customer phones)
     const addOrderForm = document.getElementById("addOrderForm");
     document.getElementById("toggleAddOrderBtn")?.addEventListener("click", () => {
@@ -900,11 +1181,23 @@
     document.getElementById("cancelAddOrderBtn")?.addEventListener("click", () => {
       addOrderForm.hidden = true;
     });
-    addOrderForm?.addEventListener("submit", (e) => {
+    addOrderForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = document.getElementById("oId").value.trim().toUpperCase();
       const customerName = document.getElementById("oCustomer").value.trim();
       if (!id || !customerName) return toast("Please enter Order ID and Customer Name.");
+      const phone = document.getElementById("oPhone")?.value.trim() || "";
+      const email = document.getElementById("oEmail")?.value.trim() || "";
+      const city = document.getElementById("oCity").value.trim();
+      const pincode = document.getElementById("oPincode")?.value.replace(/\D/g, "").slice(0, 6) || "";
+      const addressLine1 = document.getElementById("oAddressLine1")?.value.trim() || "";
+      const landmark = document.getElementById("oLandmark")?.value.trim() || "";
+      const address = [
+        addressLine1,
+        landmark ? `Landmark: ${landmark}` : "",
+        city,
+        pincode ? `PIN: ${pincode}` : "",
+      ].filter(Boolean).join(", ");
       const method = document.getElementById("oMethod").value;
       const total = Math.max(0, Number(document.getElementById("oTotal").value) || 0);
       const codAdv = Math.min(Number(state.settings.codAdvanceFee) || 50, total);
@@ -918,7 +1211,13 @@
         id,
         createdAt: new Date().toISOString(),
         customerName,
-        city: document.getElementById("oCity").value.trim(),
+        phone,
+        email,
+        addressLine1,
+        landmark,
+        city,
+        pincode,
+        address,
         paymentMethod: method,
         total,
         advanceAmount: method === "cod" ? codAdv : total,
@@ -937,16 +1236,32 @@
       renderOrders();
       addOrderForm.reset();
       addOrderForm.hidden = true;
-      toast(`Saved order ${id}! Click "Publish Free" to update live site.`);
+      const synced = await syncOrderToCloud(orderObj);
+      toast(synced ? `Saved order ${id} live to Netlify!` : `Saved order ${id}! Click "Publish Free" to update live site.`);
     });
 
-    // Order Status, Verify Payment & Save Tracking Details
+    // Order Status, Verify Payment, Copy Buttons & Save Tracking Details
     document.getElementById("admOrderList").addEventListener("change", (e) => {
       const oid = e.target.getAttribute("data-order-status");
       if (oid) saveOrderStatus(oid, Number(e.target.value));
     });
 
-    document.getElementById("admOrderList").addEventListener("click", (e) => {
+    document.getElementById("admOrderList").addEventListener("click", async (e) => {
+      const copyAddrBtn = e.target.closest("[data-copy-address]");
+      if (copyAddrBtn) {
+        const oid = copyAddrBtn.getAttribute("data-copy-address");
+        const existing = state.orders.find((o) => o.id.toUpperCase() === oid.toUpperCase());
+        if (existing) copyText(formatShippingLabel(existing), `Copied shipping details for ${oid}!`);
+        return;
+      }
+
+      const copyUtrBtn = e.target.closest("[data-copy-utr]");
+      if (copyUtrBtn) {
+        const utr = copyUtrBtn.getAttribute("data-copy-utr");
+        copyText(utr, `Copied UPI Ref: ${utr}`);
+        return;
+      }
+
       const verifyBtn = e.target.closest("[data-verify-order]");
       if (verifyBtn) {
         const oid = verifyBtn.getAttribute("data-verify-order");
@@ -957,9 +1272,14 @@
         const nextStatus = nextVerified
           ? Math.max(1, existing.statusIndex || 0)
           : 0;
-        saveOrderRecord({ ...existing, paymentVerified: nextVerified, statusIndex: nextStatus });
+        const updated = { ...existing, paymentVerified: nextVerified, statusIndex: nextStatus };
+        saveOrderRecord(updated);
         renderOrders();
-        toast(nextVerified ? `Order ${oid} marked Payment Verified ✓!` : `Order ${oid} set back to Pending Verification.`);
+        const synced = await syncOrderToCloud(updated);
+        toast(
+          (nextVerified ? `Order ${oid} marked Payment Verified ✓!` : `Order ${oid} set back to Pending Verification.`) +
+          (synced ? " (live!)" : "")
+        );
         return;
       }
 
@@ -977,7 +1297,7 @@
           return toast("Tracking link must start with https:// or http://");
         }
         const nextStatus = rawUrl && existing.statusIndex < 4 ? 4 : existing.statusIndex;
-        saveOrderRecord({
+        const updated = {
           ...existing,
           courierName,
           trackingNumber,
@@ -985,9 +1305,11 @@
           eta,
           statusIndex: nextStatus,
           paymentVerified: existing.paymentVerified || nextStatus >= 1,
-        });
+        };
+        saveOrderRecord(updated);
         renderOrders();
-        toast(`Saved tracking for ${oid}! Click "Publish Free" to sync live.`);
+        const synced = await syncOrderToCloud(updated);
+        toast(synced ? `Saved tracking for ${oid} live!` : `Saved tracking for ${oid}! Click "Publish Free" to sync live.`);
       }
     });
 

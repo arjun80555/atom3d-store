@@ -75,11 +75,22 @@ window.STORE_CONFIG = {
     {
       id: "LC-2026-1001",
       createdAt: "2026-12-25T14:20:00+05:30",
-      statusIndex: 2, // 0 Placed, 1 Advance Verified, 2 3D Printing, 3 Quality Check, 4 Shipped, 5 Delivered
+      statusIndex: 2, // 0 Placed, 1 Payment Verified, 2 3D Printing, 3 Quality Check, 4 Shipped, 5 Delivered
+      paymentVerified: true,
       customerName: "Aarav Sharma",
       phone: "98XXXXXX42",
+      email: "aarav.demo@example.com",
+      addressLine1: "Flat 204, Skyline Heights, FC Road (Demo)",
+      landmark: "Near Goodluck Chowk",
+      cityName: "Pune",
+      stateName: "Maharashtra",
+      pincode: "411004",
+      address: "Flat 204, Skyline Heights, FC Road (Demo), Landmark: Near Goodluck Chowk, Pune, Maharashtra - 411004",
       city: "Pune, Maharashtra",
       paymentMethod: "cod",
+      subtotal: 798,
+      discount: 0,
+      shipping: 50,
       total: 848,
       advanceAmount: 50,
       balanceDue: 798,

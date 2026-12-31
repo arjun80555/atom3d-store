@@ -1162,10 +1162,11 @@
         renderCheckout();
       });
 
-      document.getElementById("coPayForm").addEventListener("submit", (e) => {
+      document.getElementById("coPayForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const utr = document.getElementById("coUtr").value.trim();
         const err = document.getElementById("coErr");
+        const submitBtn = e.currentTarget.querySelector('button[type="submit"]');
         if (utr.length < 6) {
           return showCoErr(
             err,
@@ -1175,15 +1176,24 @@
 
         state.coUtr = utr;
         const orderId = state.coPendingOrderId || `A3D-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const addr = state.coAddress;
         const order = {
           id: orderId,
           createdAt: new Date().toISOString(),
           statusIndex: 0, // Order Placed (Advance verification pending)
-          customerName: state.coAddress.name,
-          phone: state.coAddress.phone,
-          address: `${state.coAddress.line1}${state.coAddress.landmark ? ", " + state.coAddress.landmark : ""}, ${state.coAddress.city}, ${state.coAddress.state} - ${state.coAddress.pincode}`,
-          city: `${state.coAddress.city}, ${state.coAddress.state}`,
+          paymentVerified: false,
+          customerName: addr.name,
+          phone: addr.phone,
+          email: addr.email || "",
+          addressLine1: addr.line1,
+          landmark: addr.landmark || "",
+          cityName: addr.city,
+          stateName: addr.state,
+          pincode: addr.pincode,
+          address: `${addr.line1}${addr.landmark ? ", Landmark: " + addr.landmark : ""}, ${addr.city}, ${addr.state} - ${addr.pincode}`,
+          city: `${addr.city}, ${addr.state}`,
           paymentMethod: state.coPayMethod,
+          couponCode: totals.activeCoupon?.code || "",
           subtotal: totals.subtotal,
           discount: totals.discount,
           shipping: totals.shipping,
@@ -1202,6 +1212,28 @@
           eta: "Est. Dispatch: Within 24–72 hrs",
         };
 
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Placing Order...";
+        }
+
+        let syncedToCloud = false;
+        try {
+          const res = await fetch("/api/store", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "place-order", order }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            syncedToCloud = true;
+          }
+        } catch {
+          syncedToCloud = false;
+        }
+
+        order.syncedToCloud = syncedToCloud;
+
         const existingSaved = loadJSON(STORAGE_ORDERS, []);
         existingSaved.unshift(order);
         saveJSON(STORAGE_ORDERS, existingSaved);
@@ -1217,7 +1249,7 @@
 
         state.coStep = 3;
         renderCheckout();
-        toast(`Order ${orderId} confirmed!`);
+        toast(syncedToCloud ? `Order ${orderId} sent to store admin!` : `Order ${orderId} confirmed!`);
       });
       return;
     }
@@ -1228,10 +1260,12 @@
     const waText = encodeURIComponent(
       `Hi ${CFG.businessName}! I just placed order *${o.id}*.\n` +
         `Name: ${o.customerName}\n` +
+        `Phone: ${o.phone}\n` +
+        (o.email ? `Email: ${o.email}\n` : "") +
         `Method: ${isCod ? "COD (₹50 Advance)" : "Full Prepaid UPI"}\n` +
         `Advance/Paid Now: ${rupee(o.advanceAmount)} (UPI Ref: ${o.utr})\n` +
         `Balance on Delivery: ${rupee(o.balanceDue)}\n` +
-        `Items: ${o.items.map((i) => `${i.qty}x ${i.name} (${i.color})`).join(", ")}\n` +
+        `Items: ${o.items.map((i) => `${i.qty}x ${i.name} (${i.color}, ${i.size}${i.customText ? `, Note: "${i.customText}"` : ""})`).join(", ")}\n` +
         `Address: ${o.address}`
     );
 

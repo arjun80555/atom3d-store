@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=atom3d-gta6" />
+  <link rel="stylesheet" href="css/admin.css?v=atom3d-orders-v2" />
 </head>
 <body>
   <!-- Password Lock Screen (Server-verified on Netlify; blocks unauthorized visitors from viewing admin controls) -->
@@ -248,9 +248,12 @@
       <div class="panel-head">
         <div>
           <h1>Orders, Payment Verification &amp; Tracking</h1>
-          <p>Mark payments verified, update progress step, and attach a clickable courier tracking link for each order. Then click <strong>Publish Free</strong> to push live to customers.</p>
+          <p>View full customer delivery details, verify UPI payments, update progress step, and attach a clickable courier tracking link. Changes sync live to Netlify automatically when unlocked.</p>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="toggleAddOrderBtn">+ Add Order Manually</button>
+        <div class="row-gap">
+          <button type="button" class="btn btn-outline btn-sm" id="refreshOrdersBtn">↻ Refresh Orders</button>
+          <button type="button" class="btn btn-primary btn-sm" id="toggleAddOrderBtn">+ Add Order Manually</button>
+        </div>
       </div>
 
       <!-- Manual Order Entry (for orders received on WhatsApp from customers' phones) -->
@@ -266,8 +269,32 @@
             <input type="text" id="oCustomer" class="input" placeholder="e.g. Karthik R" required />
           </div>
           <div class="field">
+            <label for="oPhone">Mobile Number</label>
+            <input type="tel" id="oPhone" class="input mono" placeholder="e.g. 9876543210" />
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="oEmail">Email (optional)</label>
+            <input type="email" id="oEmail" class="input" placeholder="customer@example.com" />
+          </div>
+          <div class="field">
             <label for="oCity">City / State</label>
             <input type="text" id="oCity" class="input" placeholder="e.g. Chennai, Tamil Nadu" />
+          </div>
+          <div class="field">
+            <label for="oPincode">PIN Code</label>
+            <input type="text" id="oPincode" class="input mono" maxlength="6" placeholder="e.g. 600001" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="oAddressLine1">Full Street Address (House / Flat / Road)</label>
+            <input type="text" id="oAddressLine1" class="input" placeholder="Flat 302, Green Park Residency, MG Road" />
+          </div>
+          <div class="field">
+            <label for="oLandmark">Landmark</label>
+            <input type="text" id="oLandmark" class="input" placeholder="Near Metro Station / Temple" />
           </div>
         </div>
         <div class="grid-4">
@@ -476,8 +503,8 @@
 
   <div class="toast-wrap" id="admToastWrap" aria-live="polite"></div>
 
-  <script src="js/config.js?v=atom3d-gta6"></script>
-  <script src="js/products.js?v=atom3d-gta6"></script>
-  <script src="js/admin.js?v=atom3d-gta6"></script>
+  <script src="js/config.js?v=atom3d-orders-v3"></script>
+  <script src="js/products.js?v=atom3d-orders-v3"></script>
+  <script src="js/admin.js?v=atom3d-orders-v3"></script>
 </body>
 </html>
