@@ -4,31 +4,31 @@
    ========================================================================== */
 
 :root {
-  /* GTA 6 — Vice City Twilight Sunset Palette */
-  --bg: #0e0a1a;
-  --bg-soft: #161029;
-  --surface: #1b1433;
-  --border: #2f2450;
-  --border-strong: #463675;
+  /* ATOM3D — Refined Obsidian Studio Palette (Premium & Customer-Friendly) */
+  --bg: #0b0d12;
+  --bg-soft: #11141c;
+  --surface: #151923;
+  --border: #252a37;
+  --border-strong: #343b4e;
 
-  --ink: #f7f4ff;
-  --ink-2: #d6cff0;
-  --muted: #9e93c4;
+  --ink: #f5f7fa;
+  --ink-2: #cbd2df;
+  --muted: #8f98ac;
 
-  --accent: #ff4d8d;
-  --accent-hover: #ff6ea3;
-  --accent-2: #ff9a3d;
-  --accent-gold: #ffd166;
-  --accent-grad: linear-gradient(125deg, #ff3e8a 0%, #ff8a3d 55%, #ffd166 100%);
-  --accent-tint: rgba(255, 77, 141, 0.14);
-  --accent-border: rgba(255, 110, 163, 0.42);
+  --accent: #f97316;
+  --accent-hover: #fb923c;
+  --accent-2: #fdba74;
+  --accent-gold: #f5d08a;
+  --accent-grad: linear-gradient(135deg, #f97316 0%, #fb923c 100%);
+  --accent-tint: rgba(249, 115, 22, 0.12);
+  --accent-border: rgba(249, 115, 22, 0.36);
 
-  --green: #2de2e6;
-  --green-tint: rgba(45, 226, 230, 0.13);
-  --green-border: rgba(45, 226, 230, 0.4);
+  --green: #34d399;
+  --green-tint: rgba(52, 211, 153, 0.11);
+  --green-border: rgba(52, 211, 153, 0.32);
 
-  --danger: #ff6b7a;
-  --danger-tint: rgba(255, 77, 109, 0.14);
+  --danger: #f87171;
+  --danger-tint: rgba(248, 113, 113, 0.12);
 
   --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
@@ -40,10 +40,10 @@
   --radius-lg: 20px;
   --radius-pill: 999px;
 
-  --shadow-xs: 0 2px 8px rgba(4, 2, 12, 0.35);
-  --shadow-sm: 0 8px 24px rgba(4, 2, 12, 0.45);
-  --shadow-md: 0 16px 40px rgba(4, 2, 12, 0.6);
-  --shadow-lg: 0 28px 72px rgba(3, 1, 10, 0.78);
+  --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 28px 68px rgba(0, 0, 0, 0.62);
 
   --container: 1240px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -3710,284 +3710,414 @@ input[type="range"] {
 }
 
 /* ==========================================================================
-   GTA 6 Vice City Sunset — Surface, Contrast & Atmospheric Polish
+   ATOM3D Premium Studio — Clean, Calm, High-Trust Surface Polish
    ========================================================================== */
 body {
   background-color: var(--bg);
   background-image:
-    radial-gradient(ellipse 80% 42% at 15% -6%, rgba(255, 62, 138, 0.24), transparent 62%),
-    radial-gradient(ellipse 68% 36% at 88% -4%, rgba(45, 226, 230, 0.18), transparent 60%),
-    radial-gradient(ellipse 55% 32% at 50% 45%, rgba(255, 138, 61, 0.08), transparent 70%);
+    radial-gradient(ellipse 72% 38% at 50% -10%, rgba(249, 115, 22, 0.11), transparent 64%),
+    radial-gradient(ellipse 52% 30% at 92% 4%, rgba(255, 255, 255, 0.035), transparent 60%);
   background-attachment: fixed;
 }
 
 .announcement-bar {
-  background: linear-gradient(90deg, #1b0d30 0%, #3d1247 50%, #102a3d 100%);
-  border-bottom: 1px solid rgba(255, 110, 163, 0.28);
-  color: #f7f4ff;
+  background: #10131a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  color: #d6dce8;
+  font-size: 12px;
 }
 
 .announcement-pill {
-  background: var(--accent-grad);
-  color: #14091f;
-  font-weight: 800;
+  background: rgba(249, 115, 22, 0.16);
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  color: #fdba74;
+  font-weight: 700;
 }
 
 .announcement-text strong {
-  color: #ffd166;
+  color: #f5f7fa;
 }
 
 .announcement-sub {
-  color: #b7e9eb;
+  color: #8f98ac;
 }
 
 .site-header {
-  background: rgba(14, 10, 26, 0.88);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(255, 77, 141, 0.22);
+  background: rgba(11, 13, 18, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .brand-mark {
-  background: linear-gradient(145deg, #271b4a, #17102c);
-  border-color: rgba(255, 77, 141, 0.45);
-  box-shadow: 0 0 18px rgba(255, 77, 141, 0.22);
+  background: linear-gradient(145deg, #1d2230, #121620);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 
 .brand-text strong {
-  background: var(--accent-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #f5f7fa;
+  letter-spacing: -0.025em;
+}
+
+.brand-text small {
+  color: #8f98ac;
 }
 
 .cat-strip-wrap {
-  background: rgba(22, 16, 41, 0.86);
-  border-top-color: rgba(255, 255, 255, 0.07);
+  background: rgba(15, 18, 25, 0.9);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.cat-strip-btn {
+  color: #aeb6c7;
+}
+
+.cat-strip-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f5f7fa;
 }
 
 .cat-strip-btn.active {
-  background: var(--accent-tint);
-  border-color: var(--accent-border);
-  color: #ff9bc0;
+  background: rgba(249, 115, 22, 0.13);
+  border-color: rgba(249, 115, 22, 0.36);
+  color: #fdba74;
+}
+
+.hero {
+  padding-top: 44px;
+  padding-bottom: 40px;
+}
+
+.hero h1 {
+  letter-spacing: -0.035em;
+  color: #f8fafc;
 }
 
 .hero h1 span {
-  background: var(--accent-grad);
+  background: linear-gradient(120deg, #fb923c 0%, #f5d08a 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
+.hero-lead {
+  color: #a3acc0;
+}
+
 .eyebrow {
-  background: rgba(27, 20, 51, 0.9);
-  border-color: rgba(45, 226, 230, 0.35);
-  color: #e6e0fb;
+  background: rgba(21, 25, 35, 0.9);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #cbd2df;
 }
 
 .dot-live {
-  background: #2de2e6;
-  box-shadow: 0 0 0 4px rgba(45, 226, 230, 0.22), 0 0 10px #2de2e6;
+  background: #34d399;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.16);
 }
 
 .btn-primary {
   background: var(--accent-grad);
-  color: #14091f;
+  color: #111318;
   font-weight: 700;
   border: 0;
-  box-shadow: 0 6px 20px rgba(255, 77, 141, 0.3);
+  box-shadow: 0 6px 20px rgba(249, 115, 22, 0.22);
 }
 
 .btn-primary:hover {
-  filter: brightness(1.08);
-  background: var(--accent-grad);
+  background: linear-gradient(135deg, #fb923c 0%, #fdba74 100%);
+  box-shadow: 0 8px 24px rgba(249, 115, 22, 0.3);
 }
 
 .btn-dark {
-  background: linear-gradient(135deg, #2d2154, #1e163a);
-  border: 1px solid rgba(45, 226, 230, 0.42);
-  color: #f7f4ff;
+  background: #1d2230;
+  border: 1px solid #303749;
+  color: #f5f7fa;
 }
 
 .btn-dark:hover {
-  background: linear-gradient(135deg, #3c2b70, #271d4b);
-  border-color: #2de2e6;
+  background: #272e40;
+  border-color: #4a546d;
+}
+
+.btn-outline {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: #2f3647;
+  color: #e5e9f2;
+}
+
+.btn-outline:hover {
+  background: #1e2330;
+  border-color: #525c75;
+  color: #ffffff;
 }
 
 .cart-btn {
-  background: linear-gradient(135deg, #2a1d50, #1b1336);
-  border: 1px solid rgba(255, 77, 141, 0.55);
-  color: #fff;
+  background: #1c212e;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f5f7fa;
 }
 
 .cart-btn:hover {
-  background: linear-gradient(135deg, #39276d, #241948);
-  border-color: #ff6ea3;
+  background: #252b3b;
+  border-color: rgba(249, 115, 22, 0.45);
 }
 
 .cart-count,
 .mbn-badge,
 .filter-active-badge {
-  background: var(--accent-grad);
-  color: #14091f;
+  background: #f97316;
+  color: #111318;
   font-weight: 800;
 }
 
 .section-tag {
-  color: #ffd166;
-  background: rgba(255, 209, 102, 0.12);
-  border-color: rgba(255, 209, 102, 0.38);
+  color: #fdba74;
+  background: rgba(249, 115, 22, 0.1);
+  border-color: rgba(249, 115, 22, 0.28);
+}
+
+.hm-tile,
+.cat-vcard,
+.product-card,
+.cod-banner,
+.quote-card,
+.faq-item {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, var(--shadow-xs);
+}
+
+.hm-tile:hover,
+.cat-vcard:hover,
+.product-card:hover {
+  border-color: #3f485e;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+}
+
+.cat-vcard.active {
+  border-color: rgba(249, 115, 22, 0.55);
+  background: rgba(249, 115, 22, 0.08);
+}
+
+.cat-vcard.active .cat-vcard-title {
+  color: #fdba74;
 }
 
 .hm-label,
 .pc-quick {
-  background: rgba(16, 11, 30, 0.9);
-  border-color: rgba(255, 110, 163, 0.35);
-  color: #f7f4ff;
+  background: rgba(11, 13, 18, 0.86);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f5f7fa;
 }
 
 .hm-label strong {
-  color: #ffd166;
+  color: #fdba74;
+}
+
+.pc-media,
+.cat-vcard-img {
+  background: #ece9e2;
+}
+
+.pc-badge {
+  background: rgba(11, 13, 18, 0.84);
+  backdrop-filter: blur(6px);
+  color: #f5f7fa;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .pc-badge.hot {
-  background: var(--accent-grad);
-  color: #14091f;
-  font-weight: 700;
-  border-color: transparent;
+  background: #141821;
+  color: #fdba74;
+  border-color: rgba(249, 115, 22, 0.42);
 }
 
 .pc-badge.accent {
-  background: #2de2e6;
-  color: #0b1620;
-  font-weight: 700;
-  border-color: transparent;
+  background: #141821;
+  color: #f5f7fa;
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .pc-badge.green {
-  background: #ffd166;
-  color: #1a1004;
-  font-weight: 700;
-  border-color: transparent;
+  background: #10211b;
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.35);
 }
 
 .pc-cod-tag {
-  background: rgba(45, 226, 230, 0.14);
-  color: #7ef2f5;
-  border: 1px solid rgba(45, 226, 230, 0.35);
+  background: rgba(52, 211, 153, 0.1);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.26);
 }
 
-.product-card:hover {
-  border-color: rgba(255, 77, 141, 0.55);
-  box-shadow: 0 12px 30px rgba(255, 77, 141, 0.16), 0 4px 14px rgba(0, 0, 0, 0.4);
+.pc-title:hover {
+  color: #fdba74;
 }
 
-.pc-media {
-  background: #ebe7df;
+.pc-bottom {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.pill-btn {
+  background: #151923;
+  border-color: var(--border);
+  color: #cbd2df;
 }
 
 .pill-btn.active,
 .size-btn.active,
 .sheet-opt-btn.active {
-  background: var(--accent-grad);
-  border-color: transparent;
-  color: #14091f;
+  background: #f5f7fa;
+  border-color: #f5f7fa;
+  color: #0b0d12;
   font-weight: 700;
 }
 
 .filter-sheet-trigger {
-  background: linear-gradient(135deg, #2d2154, #1e163a);
-  border-color: rgba(255, 77, 141, 0.55);
-  color: #fff;
+  background: #1c212e;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f5f7fa;
+}
+
+.pmc-card {
+  background: #11141c;
+  border-color: var(--border);
 }
 
 .pmc-card.featured,
 .pay-option.selected {
-  background: rgba(255, 77, 141, 0.08);
-  border-color: rgba(255, 110, 163, 0.65);
+  background: rgba(249, 115, 22, 0.06);
+  border-color: rgba(249, 115, 22, 0.48);
 }
 
 .pmc-pill.primary {
-  background: var(--accent-grad);
-  color: #14091f;
+  background: #f97316;
+  color: #111318;
   border-color: transparent;
 }
 
-.pay-badge {
-  background: rgba(45, 226, 230, 0.14);
-  color: #7ef2f5;
-  border-color: rgba(45, 226, 230, 0.4);
+.pay-badge,
+.track-pay-pill.verified {
+  background: rgba(52, 211, 153, 0.11);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+.cod-example-bar,
+.cod-summary-pill,
+.zero-fee-banner,
+.pm-cod-box,
+.hero-float-badge,
+.mobile-cod-box {
+  background: rgba(52, 211, 153, 0.07);
+  border-color: rgba(52, 211, 153, 0.25);
 }
 
 .cod-summary-pill strong,
 .ex-title,
 .pm-save,
-.track-pay-pill.verified,
-.t-step.done .t-dot,
-.co-step.done span {
-  color: #7ef2f5;
+.hero-float-badge .float-label,
+.mobile-cod-box strong {
+  color: #6ee7b7;
+}
+
+.ex-pill {
+  background: #151923;
+  border-color: var(--border-strong);
+  color: #f5f7fa;
 }
 
 .t-step.done .t-dot,
 .co-step.done span {
-  background: #2de2e6;
-  color: #0b1620;
+  background: #34d399;
+  color: #071912;
 }
 
 .t-step.current .t-dot,
 .co-step.active span {
-  background: var(--accent-grad);
-  color: #14091f;
-  box-shadow: 0 0 0 4px rgba(255, 77, 141, 0.25);
+  background: #f97316;
+  color: #111318;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.2);
 }
 
 .t-step.current,
 .af-chip,
 .inline-code-btn,
-.text-link-btn,
-.pc-title:hover {
-  color: #ff9bc0;
+.text-link-btn {
+  color: #fdba74;
+}
+
+.upi-app-btn {
+  background: #1a1f2b;
+  border-color: #303749;
+  color: #f5f7fa;
+}
+
+.upi-app-btn:hover {
+  background: #232a3a;
+  border-color: #525c75;
 }
 
 .upi-app-btn.primary {
   background: var(--accent-grad);
-  color: #14091f;
+  color: #111318;
   border-color: transparent;
 }
 
-/* Keep QR background pure white so phone cameras scan reliably every single time */
+/* Keep QR frame pure white so phone cameras scan reliably every single time */
 .qr-frame {
   background: #ffffff !important;
-  border: 2px solid #2de2e6;
-  box-shadow: 0 0 18px rgba(45, 226, 230, 0.22);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 .qr-frame .qr-caption {
-  color: #14091f;
+  color: #111318;
   font-weight: 700;
 }
 
 .custom-section {
-  background:
-    radial-gradient(ellipse 60% 50% at 90% 10%, rgba(45, 226, 230, 0.1), transparent 70%),
-    linear-gradient(180deg, #130e24 0%, #0f0a1d 100%);
-  border-top-color: rgba(255, 77, 141, 0.22);
-  border-bottom-color: rgba(45, 226, 230, 0.22);
+  background: linear-gradient(180deg, #0e1118 0%, #0b0d12 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .site-footer {
-  background: linear-gradient(180deg, #0b0816 0%, #07050f 100%);
-  border-top: 1px solid rgba(255, 77, 141, 0.28);
+  background: #080a0e;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .mobile-bottom-nav {
-  background: rgba(14, 10, 26, 0.94);
-  border-top: 1px solid rgba(255, 77, 141, 0.28);
+  background: rgba(11, 13, 18, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.side-drawer,
+.bottom-sheet,
+.modal-card {
+  background: #131720;
+  border-color: var(--border);
+}
+
+.drawer-header,
+.co-header,
+.co-stepper,
+.cart-footer,
+.shipping-progress,
+.sheet-actions {
+  background: #10131b;
+  border-color: var(--border);
 }
 
 .toast {
-  background: #1f163c;
-  border: 1px solid rgba(255, 77, 141, 0.55);
-  color: #fff;
+  background: #1b202d;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f5f7fa;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
 .field input[type="text"],
@@ -4001,54 +4131,53 @@ body {
 .sort-select,
 .coupon-row input,
 .track-form input {
-  background: #130d26;
-  color: #f7f4ff;
+  background: #0e1118;
+  color: #f5f7fa;
   border-color: var(--border-strong);
 }
 
 .field input::placeholder,
 .field textarea::placeholder,
 .search-input::placeholder {
-  color: #8478ad;
+  color: #6c7589;
 }
 
 .field select option,
 .sort-select option {
-  background: #1b1433;
-  color: #f7f4ff;
+  background: #151923;
+  color: #f5f7fa;
 }
 
 .qty-stepper {
-  background: #130d26;
-}
-
-.btn-outline:hover {
-  background: #271d4b;
-  border-color: #ff6ea3;
-  color: #fff;
+  background: #0e1118;
+  border-color: var(--border-strong);
 }
 
 .btn-whatsapp {
-  background: linear-gradient(135deg, #25d366, #18a34b);
-  color: #07190e;
+  background: #22c55e;
+  color: #05180d;
   font-weight: 700;
+}
+
+.btn-whatsapp:hover {
+  background: #34d372;
 }
 
 .modal-close,
 .icon-close {
-  background: #241b44;
-  color: #fff;
-  border-color: var(--border-strong);
+  background: #1d2230;
+  color: #f5f7fa;
+  border-color: #303749;
 }
 
 .modal-close:hover,
 .icon-close:hover {
-  background: #352764;
+  background: #272e40;
 }
 
 @media (max-width: 680px) {
   .cat-strip-btn {
-    background: #1b1433;
+    background: #151923;
     border-color: var(--border);
     color: var(--ink-2);
   }

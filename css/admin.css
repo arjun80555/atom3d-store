@@ -2,25 +2,25 @@
    LayerCraft Studio — Free Admin Dashboard Styles
    ========================================================================== */
 :root {
-  /* GTA 6 — Vice City Twilight Sunset Palette */
-  --bg: #0e0a1a;
-  --bg-soft: #161029;
-  --surface: #1b1433;
-  --border: #2f2450;
-  --border-strong: #463675;
-  --ink: #f7f4ff;
-  --ink-2: #d6cff0;
-  --muted: #9e93c4;
-  --accent: #ff4d8d;
-  --accent-hover: #ff6ea3;
-  --accent-grad: linear-gradient(125deg, #ff3e8a 0%, #ff8a3d 55%, #ffd166 100%);
-  --accent-tint: rgba(255, 77, 141, 0.14);
-  --accent-border: rgba(255, 110, 163, 0.42);
-  --green: #2de2e6;
-  --green-tint: rgba(45, 226, 230, 0.13);
-  --green-border: rgba(45, 226, 230, 0.4);
-  --danger: #ff6b7a;
-  --danger-tint: rgba(255, 77, 109, 0.14);
+  /* ATOM3D — Refined Obsidian Studio Palette */
+  --bg: #0b0d12;
+  --bg-soft: #11141c;
+  --surface: #151923;
+  --border: #252a37;
+  --border-strong: #343b4e;
+  --ink: #f5f7fa;
+  --ink-2: #cbd2df;
+  --muted: #8f98ac;
+  --accent: #f97316;
+  --accent-hover: #fb923c;
+  --accent-grad: linear-gradient(135deg, #f97316 0%, #fb923c 100%);
+  --accent-tint: rgba(249, 115, 22, 0.12);
+  --accent-border: rgba(249, 115, 22, 0.36);
+  --green: #34d399;
+  --green-tint: rgba(52, 211, 153, 0.11);
+  --green-border: rgba(52, 211, 153, 0.32);
+  --danger: #f87171;
+  --danger-tint: rgba(248, 113, 113, 0.12);
   --font-display: "Space Grotesk", system-ui, sans-serif;
   --font-body: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -902,71 +902,69 @@ code {
   text-decoration: underline;
 }
 
-/* GTA 6 Vice City Twilight Admin Polish */
+/* ATOM3D Premium Studio Admin Polish */
 body {
   background-color: var(--bg);
-  background-image:
-    radial-gradient(ellipse 75% 40% at 12% -5%, rgba(255, 62, 138, 0.22), transparent 62%),
-    radial-gradient(ellipse 65% 36% at 90% -5%, rgba(45, 226, 230, 0.16), transparent 60%);
+  background-image: radial-gradient(ellipse 70% 35% at 50% -10%, rgba(249, 115, 22, 0.1), transparent 64%);
   background-attachment: fixed;
 }
 .adm-header {
-  background: rgba(14, 10, 26, 0.9);
-  border-bottom-color: rgba(255, 77, 141, 0.24);
+  background: rgba(11, 13, 18, 0.88);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .adm-tabs-wrap {
-  background: rgba(22, 16, 41, 0.88);
-  border-top-color: rgba(255, 255, 255, 0.07);
+  background: rgba(15, 18, 25, 0.9);
+  border-top-color: rgba(255, 255, 255, 0.05);
 }
 .adm-brand strong,
 .adm-lock-card h1 {
-  background: var(--accent-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #f5f7fa;
+  letter-spacing: -0.025em;
 }
 .adm-tab.active,
 .adm-tab-publish.active,
 .btn-primary,
 .badge-pill.primary {
   background: var(--accent-grad);
-  color: #14091f;
+  color: #111318;
   border-color: transparent;
   font-weight: 700;
 }
 .btn-dark {
-  background: linear-gradient(135deg, #2d2154, #1e163a);
-  border: 1px solid rgba(45, 226, 230, 0.42);
-  color: #fff;
+  background: #1d2230;
+  border: 1px solid #303749;
+  color: #f5f7fa;
 }
 .btn-verify {
-  background: #2de2e6;
-  color: #0b1620;
+  background: #34d399;
+  color: #061810;
   font-weight: 700;
 }
 .input,
 .pr-prices input {
-  background: #130d26;
-  color: #f7f4ff;
+  background: #0e1118;
+  color: #f5f7fa;
+  border-color: var(--border-strong);
 }
 .input option {
-  background: #1b1433;
-  color: #f7f4ff;
+  background: #151923;
+  color: #f5f7fa;
 }
 .pub-card.featured {
-  background: rgba(255, 77, 141, 0.08);
-  border-color: rgba(255, 110, 163, 0.55);
+  background: rgba(249, 115, 22, 0.06);
+  border-color: rgba(249, 115, 22, 0.44);
 }
 .icon-close {
-  background: #241b44;
-  color: #fff;
+  background: #1d2230;
+  color: #f5f7fa;
 }
 .toast {
-  background: #1f163c;
-  border: 1px solid rgba(255, 77, 141, 0.55);
+  background: #1b202d;
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .prod-row img {
-  background: #ebe7df;
+  background: #ece9e2;
 }
 
 /* Mobile Responsive */
