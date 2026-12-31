@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=atom3d-v2" />
+  <link rel="stylesheet" href="css/admin.css?v=atom3d-deals-1" />
 </head>
 <body>
   <!-- Password Lock Screen (Server-verified on Netlify; blocks unauthorized visitors from viewing admin controls) -->
@@ -65,6 +65,7 @@
     <nav class="adm-tabs-wrap" aria-label="Admin sections">
       <div class="adm-container adm-tabs">
         <button type="button" class="adm-tab active" data-tab="products">Products <span id="tabCountProducts">0</span></button>
+        <button type="button" class="adm-tab" data-tab="categories">Categories &amp; Deals <span id="tabCountCats">0</span></button>
         <button type="button" class="adm-tab" data-tab="coupons">Coupons <span id="tabCountCoupons">0</span></button>
         <button type="button" class="adm-tab" data-tab="settings">Settings &amp; Fees</button>
         <button type="button" class="adm-tab" data-tab="orders">Orders <span id="tabCountOrders">0</span></button>
@@ -97,7 +98,52 @@
         <select id="admCatFilter" class="input select-fit"></select>
       </div>
 
+      <div class="order-hint-bar" id="admOrderHint"></div>
+
       <div class="prod-list" id="admProdList"></div>
+    </section>
+
+    <!-- TAB 1B: CATEGORIES & LIMITED TIME DEALS -->
+    <section class="adm-panel" id="panel-categories" hidden>
+      <div class="panel-head">
+        <div>
+          <h1>Categories &amp; Limited Time Deals</h1>
+          <p>Add new categories, rearrange their display order, and choose which products go into your flaming <strong>Limited Time Deals</strong> category (with custom deal prices!).</p>
+        </div>
+      </div>
+
+      <form class="adm-card" id="addCatForm">
+        <h3>+ Add New Category</h3>
+        <div class="grid-3">
+          <div class="field">
+            <label for="ncName">Category Name *</label>
+            <input type="text" id="ncName" class="input" placeholder="e.g., Gaming Setups, Flash Deals" required />
+          </div>
+          <div class="field">
+            <label for="ncSubtitle">Short Subtitle</label>
+            <input type="text" id="ncSubtitle" class="input" placeholder="e.g., RGB stands & controller docks" />
+          </div>
+          <div class="field">
+            <label for="ncImage">Thumbnail Image Path / URL</label>
+            <div class="row-gap">
+              <input type="text" id="ncImage" class="input flex-1" placeholder="assets/prod-lamp.jpg" />
+              <label class="btn btn-outline btn-sm upload-lbl">
+                Upload
+                <input type="file" id="ncImageFile" accept="image/*" hidden />
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="row-end" style="justify-content:space-between;">
+          <label class="check-line" style="margin:0;">
+            <input type="checkbox" id="ncIsDeal" />
+            <span><strong>Make this a Limited Time Deal category</strong> (shows animated flames &amp; big struck-out old price!)</span>
+          </label>
+          <button type="submit" class="btn btn-primary">+ Create Category</button>
+        </div>
+      </form>
+
+      <div class="cat-mgr-list" id="admCatMgrList"></div>
     </section>
 
     <!-- TAB 2: COUPONS -->
@@ -422,10 +468,14 @@
           </div>
         </div>
 
-        <div class="grid-3">
+        <div class="grid-4">
           <div class="field">
             <label for="pPrice">Selling Price (₹) *</label>
             <input type="number" id="pPrice" class="input" min="1" required />
+          </div>
+          <div class="field">
+            <label for="pDealPrice">Deal Price (₹, optional)</label>
+            <input type="number" id="pDealPrice" class="input" min="0" placeholder="If in Deals" />
           </div>
           <div class="field">
             <label for="pMrp">Original MRP (₹)</label>
@@ -508,8 +558,8 @@
 
   <div class="toast-wrap" id="admToastWrap" aria-live="polite"></div>
 
-  <script src="js/config.js?v=atom3d-v2"></script>
-  <script src="js/products.js?v=atom3d-v2"></script>
-  <script src="js/admin.js?v=atom3d-v2"></script>
+  <script src="js/config.js?v=atom3d-deals-1"></script>
+  <script src="js/products.js?v=atom3d-deals-1"></script>
+  <script src="js/admin.js?v=atom3d-deals-1"></script>
 </body>
 </html>

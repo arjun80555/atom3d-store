@@ -350,6 +350,9 @@ export default async (req) => {
         products: Array.isArray(payload.products) ? payload.products : existingOverrides.products,
         coupons: payload.coupons && typeof payload.coupons === "object" ? payload.coupons : existingOverrides.coupons,
         settings: payload.settings && typeof payload.settings === "object" ? payload.settings : existingOverrides.settings,
+        categories: Array.isArray(payload.categories) ? payload.categories : existingOverrides.categories,
+        categoryMeta: payload.categoryMeta && typeof payload.categoryMeta === "object" ? payload.categoryMeta : existingOverrides.categoryMeta,
+        categoryOrder: payload.categoryOrder && typeof payload.categoryOrder === "object" ? payload.categoryOrder : existingOverrides.categoryOrder,
         // STRICTLY non-PII order tracking updates keyed by Order ID (no full address/landmark/phone/email/UTR exposed)
         orderTracking: mergedTracking,
       };

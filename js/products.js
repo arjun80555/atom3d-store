@@ -8,6 +8,7 @@ window.PRODUCTS = [
     category: "Miniatures & Toys",
     audience: ["boys"],
     price: 549,
+    dealPrice: 449,
     mrp: 799,
     rating: 4.9,
     reviews: 128,
@@ -43,6 +44,7 @@ window.PRODUCTS = [
     category: "Home Decor",
     audience: ["girlies", "boys"],
     price: 1199,
+    dealPrice: 999,
     mrp: 1699,
     rating: 4.8,
     reviews: 84,
@@ -77,6 +79,7 @@ window.PRODUCTS = [
     category: "Desk & Tech",
     audience: ["boys"],
     price: 699,
+    dealPrice: 579,
     mrp: 999,
     rating: 4.9,
     reviews: 96,
@@ -416,6 +419,7 @@ window.PRODUCTS = [
 
 window.CATEGORIES = [
   "All",
+  "Limited Time Deals",
   "Boyz' Picks",
   "Girls' Pick",
   "Desk & Tech",
@@ -431,6 +435,14 @@ window.CATEGORY_META = {
     short: "All Prints",
     subtitle: "Full studio catalog",
     image: "assets/prod-lamp.jpg",
+  },
+  "Limited Time Deals": {
+    short: "Hot Deals",
+    subtitle: "Limited time price drops",
+    image: "assets/prod-dragon.jpg",
+    isDeal: true,
+    dealTag: "Limited Time",
+    productIds: ["dragon-flexi", "voronoi-lamp", "headphone-stand"],
   },
   "Boyz' Picks": {
     short: "Boyz' Picks",

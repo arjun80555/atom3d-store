@@ -29,6 +29,7 @@
     couponCode: loadJSON(STORAGE_COUPON, null),
     orders: loadOrders(),
     cloudTracking: {},
+    categoryOrder: {},
     // Product modal temporary selection
     pmProductId: null,
     pmColorIdx: 0,
@@ -166,7 +167,7 @@
     document.querySelectorAll(".hm-tile[data-open-product]").forEach((tile) => {
       const prod = getProduct(tile.getAttribute("data-open-product"));
       const priceEl = tile.querySelector(".hm-label strong");
-      if (prod && priceEl) priceEl.textContent = rupee(prod.price);
+      if (prod && priceEl) priceEl.textContent = rupee(getEffectivePrice(prod));
     });
     document.getElementById("yearNow").textContent = new Date().getFullYear();
   }
@@ -174,16 +175,78 @@
   /* --------------------------------------------------------------------------
      Navigation & Category Strips
   -------------------------------------------------------------------------- */
+  function flameSvg(sizeClass = "sm") {
+    return `<svg class="flame-svg ${sizeClass}" viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <linearGradient id="flm-${sizeClass}" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="#dc2626"/>
+          <stop offset="55%" stop-color="#f97316"/>
+          <stop offset="100%" stop-color="#fde047"/>
+        </linearGradient>
+      </defs>
+      <path d="M12 2C12.8 5.4 16.4 7.3 17.8 11.2C18.5 13.1 18.2 15.8 16.8 17.7C15.5 19.6 13.8 21 11.9 21C8.3 21 5.6 18 5.6 14.3C5.6 11.4 7.2 8.7 9.1 7.2C8.8 8.9 9.3 10.1 10.1 10.6C9.6 7.4 10.6 4.4 12 2Z" fill="url(#flm-${sizeClass})"/>
+      <path class="flame-inner" d="M12 10.5C12.8 12.2 14.4 13.4 14.4 15.7C14.4 17.6 13.2 19 11.8 19C10.2 19 9.1 17.7 9.1 15.9C9.1 14 10.5 12.3 12 10.5Z" fill="#fef9c3"/>
+    </svg>`;
+  }
+
+  function getDealCategoryName() {
+    return CATEGORIES.find((c) => CAT_META[c]?.isDeal) || "";
+  }
+
+  function isProductInDealCategory(p, catName = "") {
+    if (!p) return false;
+    if (catName && CAT_META[catName]?.isDeal) {
+      const ids = Array.isArray(CAT_META[catName].productIds) ? CAT_META[catName].productIds : [];
+      return ids.includes(p.id);
+    }
+    return CATEGORIES.some((c) => {
+      const meta = CAT_META[c];
+      return meta?.isDeal && Array.isArray(meta.productIds) && meta.productIds.includes(p.id);
+    });
+  }
+
+  function getEffectivePrice(p) {
+    if (!p) return 0;
+    const hasDeal = isProductInDealCategory(p);
+    if (hasDeal && Number(p.dealPrice) > 0 && Number(p.dealPrice) < Number(p.price)) {
+      return Number(p.dealPrice);
+    }
+    return Number(p.price) || 0;
+  }
+
+  function getOldPrice(p) {
+    if (!p) return 0;
+    const eff = getEffectivePrice(p);
+    const base = Math.max(Number(p.mrp) || 0, Number(p.price) || 0);
+    return base > eff ? base : 0;
+  }
+
   function matchesCategory(p, cat) {
     if (cat === "All") return true;
     if (cat === "Boyz' Picks") return Array.isArray(p.audience) && p.audience.includes("boys");
     if (cat === "Girls' Pick") return Array.isArray(p.audience) && p.audience.includes("girlies");
+    const meta = CAT_META[cat];
+    if (meta && (meta.isDeal || Array.isArray(meta.productIds))) {
+      const ids = Array.isArray(meta.productIds) ? meta.productIds : [];
+      return ids.includes(p.id) || p.category === cat;
+    }
     return p.category === cat;
+  }
+
+  function sortByCategoryOrder(list, cat) {
+    const order = state.categoryOrder && Array.isArray(state.categoryOrder[cat]) ? state.categoryOrder[cat] : null;
+    if (!order || order.length === 0) return list;
+    const pos = new Map(order.map((id, i) => [id, i]));
+    return [...list].sort((a, b) => {
+      const ia = pos.has(a.id) ? pos.get(a.id) : 9999;
+      const ib = pos.has(b.id) ? pos.get(b.id) : 9999;
+      return ia - ib;
+    });
   }
 
   function getCategoryStats(cat) {
     const items = PRODUCTS.filter((p) => matchesCategory(p, cat));
-    const minPrice = items.length ? Math.min(...items.map((p) => p.price)) : 0;
+    const minPrice = items.length ? Math.min(...items.map((p) => getEffectivePrice(p))) : 0;
     return { count: items.length, minPrice };
   }
 
@@ -195,20 +258,23 @@
     const visualRail = document.getElementById("catVisualRail");
     const sheetCatGrid = document.getElementById("sheetCatGrid");
 
-    // Keep Vibe card live counts synced
     const boysCountEl = document.getElementById("vibeCountBoys");
     const girliesCountEl = document.getElementById("vibeCountGirlies");
     if (boysCountEl) boysCountEl.textContent = `(${getCategoryStats("Boyz' Picks").count})`;
     if (girliesCountEl) girliesCountEl.textContent = `(${getCategoryStats("Girls' Pick").count})`;
 
-    const buildCatButton = (cat, cls) =>
-      `<button type="button" class="${cls} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">${esc(cat)}</button>`;
+    const buildCatButton = (cat, cls) => {
+      const isDeal = Boolean(CAT_META[cat]?.isDeal);
+      const label = isDeal ? `🔥 ${esc(cat)}` : esc(cat);
+      return `<button type="button" class="${cls} ${isDeal ? "deal-tab" : ""} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">${label}</button>`;
+    };
 
     headerStrip.innerHTML = CATEGORIES.map((c) => buildCatButton(c, "cat-strip-btn")).join("");
     shopPills.innerHTML = CATEGORIES.map((c) => buildCatButton(c, "pill-btn")).join("");
     mobileCats.innerHTML = CATEGORIES.map((c) => {
       const st = getCategoryStats(c);
-      return `<button type="button" class="mobile-nav-link mobile-cat-row ${state.category === c ? "active" : ""}" data-cat="${esc(c)}"><span>${esc(c)}</span><span class="cat-count-pill">${st.count}</span></button>`;
+      const isDeal = Boolean(CAT_META[c]?.isDeal);
+      return `<button type="button" class="mobile-nav-link mobile-cat-row ${state.category === c ? "active" : ""}" data-cat="${esc(c)}"><span>${isDeal ? "🔥 " : ""}${esc(c)}</span><span class="cat-count-pill">${st.count}</span></button>`;
     }).join("");
     footerCats.innerHTML = CATEGORIES.slice(1)
       .map((c) => `<li><a href="#shop" data-cat="${esc(c)}">${esc(c)}</a></li>`)
@@ -218,12 +284,13 @@
       visualRail.innerHTML = CATEGORIES.map((cat) => {
         const meta = CAT_META[cat] || { short: cat, subtitle: "", image: "assets/prod-lamp.jpg" };
         const st = getCategoryStats(cat);
+        const isDeal = Boolean(meta.isDeal);
         return `
-          <button type="button" class="cat-vcard ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}" role="listitem">
+          <button type="button" class="cat-vcard ${isDeal ? "deal-card-tab" : ""} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}" role="listitem">
             <span class="cat-vcard-img">
               <img src="${esc(meta.image)}" alt="${esc(cat)}" loading="lazy" />
             </span>
-            <strong class="cat-vcard-title">${esc(meta.short)}</strong>
+            <strong class="cat-vcard-title">${isDeal ? "🔥 " : ""}${esc(meta.short || cat)}</strong>
             <span class="cat-vcard-meta">${st.count} item${st.count === 1 ? "" : "s"}</span>
           </button>`;
       }).join("");
@@ -233,17 +300,20 @@
       sheetCatGrid.innerHTML = CATEGORIES.map((cat) => {
         const meta = CAT_META[cat] || { short: cat, subtitle: "", image: "assets/prod-lamp.jpg" };
         const st = getCategoryStats(cat);
+        const isDeal = Boolean(meta.isDeal);
         return `
           <button type="button" class="sheet-cat-card ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">
             <img src="${esc(meta.image)}" alt="${esc(cat)}" />
             <div class="sheet-cat-info">
-              <strong>${esc(meta.short)}</strong>
-              <span>${esc(meta.subtitle)}</span>
+              <strong>${isDeal ? "🔥 " : ""}${esc(meta.short || cat)}</strong>
+              <span>${esc(meta.subtitle || "")}</span>
               <small>${st.count} item${st.count === 1 ? "" : "s"} • From ${rupee(st.minPrice)}</small>
             </div>
           </button>`;
       }).join("");
     }
+
+    renderHotDealsSpotlight();
   }
 
   function selectCategory(cat, scrollToShop = false) {
@@ -266,11 +336,12 @@
      Product Catalog Filtering & Rendering
   -------------------------------------------------------------------------- */
   function matchesPriceFilter(p) {
-    if (state.under500 && p.price > 500) return false;
-    if (state.priceRange === "under300") return p.price <= 300;
-    if (state.priceRange === "under500") return p.price <= 500;
-    if (state.priceRange === "500to1000") return p.price >= 500 && p.price <= 1000;
-    if (state.priceRange === "1000plus") return p.price > 1000;
+    const eff = getEffectivePrice(p);
+    if (state.under500 && eff > 500) return false;
+    if (state.priceRange === "under300") return eff <= 300;
+    if (state.priceRange === "under500") return eff <= 500;
+    if (state.priceRange === "500to1000") return eff >= 500 && eff <= 1000;
+    if (state.priceRange === "1000plus") return eff > 1000;
     return true;
   }
 
@@ -288,10 +359,11 @@
       return true;
     });
 
-    if (state.sort === "price-asc") list.sort((a, b) => a.price - b.price);
-    else if (state.sort === "price-desc") list.sort((a, b) => b.price - a.price);
+    if (state.sort === "price-asc") list.sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
+    else if (state.sort === "price-desc") list.sort((a, b) => getEffectivePrice(b) - getEffectivePrice(a));
     else if (state.sort === "rating") list.sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
     else if (state.sort === "fast") list.sort((a, b) => a.dispatchHours - b.dispatchHours);
+    else list = sortByCategoryOrder(list, state.category);
 
     return list;
   }
@@ -357,6 +429,117 @@
     if (clearBtn) clearBtn.hidden = !state.search.trim();
   }
 
+  function buildProductCardHtml(p, idx, forceDeal = false) {
+    const isDeal = forceDeal || isProductInDealCategory(p);
+    const effPrice = getEffectivePrice(p);
+    const oldPrice = getOldPrice(p);
+    const savePct = oldPrice > effPrice ? Math.round(((oldPrice - effPrice) / oldPrice) * 100) : 0;
+
+    const swatches = (p.colors || [])
+      .slice(0, 4)
+      .map((c) => `<span class="swatch-dot" title="${esc(c.name)}" style="background:${c.hex}"></span>`)
+      .join("");
+    const more = (p.colors || []).length > 4 ? `<span class="pc-swatch-more">+${p.colors.length - 4}</span>` : "";
+
+    const priceHtml = isDeal
+      ? `<div class="deal-price-stage">
+          ${oldPrice > effPrice ? `<div class="deal-old-row"><span class="deal-old-price">${rupee(oldPrice)}</span><span class="deal-off-tag">-${savePct}% OFF</span></div>` : ""}
+          <div class="deal-new-wrap">
+            ${flameSvg("sm")}
+            <span class="deal-new-price">${rupee(effPrice)}</span>
+          </div>
+        </div>`
+      : `<div class="pc-price-row">
+          <div>
+            <span class="pc-price">${rupee(effPrice)}</span>
+            ${oldPrice > effPrice ? `<span class="pc-mrp">${rupee(oldPrice)}</span>` : ""}
+          </div>
+          <span class="pc-cod-tag">UPI &bull; COD</span>
+        </div>`;
+
+    return `
+      <article class="product-card ${isDeal ? "is-deal" : ""} card-enter" style="--stagger:${Math.min(idx, 11) * 45}ms" data-product-id="${esc(p.id)}">
+        <div class="pc-media" data-open-product="${esc(p.id)}">
+          <img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" />
+          ${
+            isDeal
+              ? `<span class="deal-badge-flame">${flameSvg("xs")} HOT DEAL</span>${savePct > 0 ? `<span class="deal-save-pill">SAVE ${savePct}%</span>` : ""}`
+              : p.badge
+                ? `<span class="pc-badge ${esc(p.badgeType || "")}">${esc(p.badge)}</span>`
+                : ""
+          }
+          <button type="button" class="pc-quick" data-open-product="${esc(p.id)}">Quick View</button>
+        </div>
+        <div class="pc-body">
+          <div class="pc-meta">
+            <span>${esc(p.category)}</span>
+            <span class="pc-rating">★ ${(p.rating || 4.8).toFixed(1)} (${p.reviews || 0})</span>
+          </div>
+          <h3 class="pc-title" data-open-product="${esc(p.id)}">${esc(p.name)}</h3>
+          <div class="pc-material">${esc(p.material)} • ${p.dispatchHours || 24}h dispatch</div>
+          <div class="pc-swatches" aria-label="Available filament colors">${swatches}${more}</div>
+          <div class="pc-bottom">
+            ${priceHtml}
+            <div class="pc-actions">
+              <button type="button" class="btn ${isDeal ? "btn-primary" : "btn-dark"} btn-sm" data-quick-add="${esc(p.id)}">
+                + Add to Cart
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" data-open-product="${esc(p.id)}" aria-label="Options for ${esc(p.name)}">
+                Options
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderHotDealsSpotlight() {
+    const sec = document.getElementById("hotDealsSection");
+    if (!sec) return;
+    const dealCat = getDealCategoryName();
+    if (!dealCat) {
+      sec.hidden = true;
+      return;
+    }
+    const items = sortByCategoryOrder(
+      PRODUCTS.filter((p) => matchesCategory(p, dealCat)),
+      dealCat
+    );
+    if (items.length === 0) {
+      sec.hidden = true;
+      return;
+    }
+    const meta = CAT_META[dealCat] || {};
+    const embers = Array.from({ length: 12 }, (_, i) => {
+      const left = 6 + i * 8;
+      const delay = (i * 0.31).toFixed(2);
+      return `<span class="deal-ember" style="left:${left}%;animation-delay:${delay}s"></span>`;
+    }).join("");
+
+    sec.hidden = false;
+    sec.innerHTML = `
+      <div class="container">
+        <div class="deals-banner">
+          ${embers}
+          <div class="deals-head">
+            <div>
+              <div class="deals-title-row">
+                ${flameSvg("lg")}
+                <h2>${esc(dealCat)}</h2>
+              </div>
+              <p class="deals-subtitle">${esc(meta.subtitle || "Hot limited-time price drops — grab them before they're gone!")}</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" data-cat="${esc(dealCat)}">View all deals (${items.length}) &rarr;</button>
+          </div>
+          <div class="deals-grid">
+            ${items.map((p, i) => buildProductCardHtml(p, i, true)).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderCatalog() {
     const grid = document.getElementById("productGrid");
     const empty = document.getElementById("emptyCatalog");
@@ -382,51 +565,8 @@
     }
 
     empty.hidden = true;
-    grid.innerHTML = list
-      .map((p, idx) => {
-        const swatches = p.colors
-          .slice(0, 4)
-          .map((c) => `<span class="swatch-dot" title="${esc(c.name)}" style="background:${c.hex}"></span>`)
-          .join("");
-        const more = p.colors.length > 4 ? `<span class="pc-swatch-more">+${p.colors.length - 4}</span>` : "";
-
-        return `
-          <article class="product-card card-enter" style="--stagger:${Math.min(idx, 11) * 45}ms" data-product-id="${esc(p.id)}">
-            <div class="pc-media" data-open-product="${esc(p.id)}">
-              <img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" />
-              ${p.badge ? `<span class="pc-badge ${esc(p.badgeType || "")}">${esc(p.badge)}</span>` : ""}
-              <button type="button" class="pc-quick" data-open-product="${esc(p.id)}">Quick View</button>
-            </div>
-            <div class="pc-body">
-              <div class="pc-meta">
-                <span>${esc(p.category)}</span>
-                <span class="pc-rating">★ ${p.rating.toFixed(1)} (${p.reviews})</span>
-              </div>
-              <h3 class="pc-title" data-open-product="${esc(p.id)}">${esc(p.name)}</h3>
-              <div class="pc-material">${esc(p.material)} • ${p.dispatchHours}h dispatch</div>
-              <div class="pc-swatches" aria-label="Available filament colors">${swatches}${more}</div>
-              <div class="pc-bottom">
-                <div class="pc-price-row">
-                  <div>
-                    <span class="pc-price">${rupee(p.price)}</span>
-                    ${p.mrp > p.price ? `<span class="pc-mrp">${rupee(p.mrp)}</span>` : ""}
-                  </div>
-                  <span class="pc-cod-tag">UPI &bull; COD</span>
-                </div>
-                <div class="pc-actions">
-                  <button type="button" class="btn btn-dark btn-sm" data-quick-add="${esc(p.id)}">
-                    + Add to Cart
-                  </button>
-                  <button type="button" class="btn btn-outline btn-sm" data-open-product="${esc(p.id)}" aria-label="Options for ${esc(p.name)}">
-                    Options
-                  </button>
-                </div>
-              </div>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
+    const viewingDealCat = Boolean(CAT_META[state.category]?.isDeal);
+    grid.innerHTML = list.map((p, idx) => buildProductCardHtml(p, idx, viewingDealCat)).join("");
   }
 
   /* --------------------------------------------------------------------------
@@ -456,7 +596,7 @@
               <strong>${esc(p.name)}</strong>
               <span>${esc(p.category)} • ${esc(p.material)}</span>
             </div>
-            <span class="sr-item-price">${rupee(p.price)}</span>
+            <span class="sr-item-price">${rupee(getEffectivePrice(p))}</span>
           </button>`
         )
         .join("");
@@ -485,9 +625,11 @@
     if (!p) return;
     const size = p.sizes[state.pmSizeIdx] || p.sizes[0];
     const color = p.colors[state.pmColorIdx] || p.colors[0];
-    const unitPrice = p.price + (size.priceDelta || 0);
+    const isDeal = isProductInDealCategory(p);
+    const basePrice = getEffectivePrice(p);
+    const unitPrice = basePrice + (size.priceDelta || 0);
     const lineTotal = unitPrice * state.pmQty;
-    const mrpUnit = p.mrp + (size.priceDelta || 0);
+    const mrpUnit = (getOldPrice(p) || p.mrp || p.price) + (size.priceDelta || 0);
     const savePct = mrpUnit > unitPrice ? Math.round(((mrpUnit - unitPrice) / mrpUnit) * 100) : 0;
     const codBal = Math.max(0, lineTotal - CFG.codAdvanceFee);
 
@@ -510,8 +652,12 @@
           <span>Dispatches in ${p.dispatchHours} hrs</span>
         </div>
         <div class="pm-price-box">
-          <span class="pm-price">${rupee(unitPrice)}</span>
-          ${mrpUnit > unitPrice ? `<span class="pm-mrp">${rupee(mrpUnit)}</span><span class="pm-save">Save ${savePct}%</span>` : ""}
+          ${
+            isDeal
+              ? `<div class="deal-new-wrap">${flameSvg("sm")}<span class="deal-new-price">${rupee(unitPrice)}</span></div>`
+              : `<span class="pm-price">${rupee(unitPrice)}</span>`
+          }
+          ${mrpUnit > unitPrice ? `<span class="${isDeal ? "deal-old-price" : "pm-mrp"}">${rupee(mrpUnit)}</span><span class="pm-save">Save ${savePct}%</span>` : ""}
         </div>
         <p class="pm-desc">${esc(p.description)}</p>
 
@@ -531,7 +677,7 @@
           <div class="pm-size-row">
             ${p.sizes
               .map((s, i) => {
-                const pr = p.price + (s.priceDelta || 0);
+                const pr = basePrice + (s.priceDelta || 0);
                 return `<button type="button" class="size-btn ${i === state.pmSizeIdx ? "active" : ""}" data-pm-size="${i}">${esc(s.label)} — ${rupee(pr)}</button>`;
               })
               .join("")}
@@ -581,7 +727,7 @@
     const size = p.sizes[opts.sizeIdx ?? Math.max(0, p.sizes.findIndex((s) => s.priceDelta === 0))] || p.sizes[0];
     const qty = Math.max(1, opts.qty || 1);
     const customText = (opts.customText || "").trim();
-    const unitPrice = p.price + (size.priceDelta || 0);
+    const unitPrice = getEffectivePrice(p) + (size.priceDelta || 0);
 
     const key = `${p.id}__${color.name}__${size.label}__${customText}`;
     const existing = state.cart.find((item) => item.key === key);
@@ -1948,6 +2094,16 @@
     }
     if (data.settings && typeof data.settings === "object") {
       Object.assign(CFG, data.settings);
+    }
+    if (Array.isArray(data.categories) && data.categories.length > 0) {
+      CATEGORIES.splice(0, CATEGORIES.length, ...data.categories);
+    }
+    if (data.categoryMeta && typeof data.categoryMeta === "object") {
+      Object.keys(CAT_META).forEach((k) => delete CAT_META[k]);
+      Object.assign(CAT_META, data.categoryMeta);
+    }
+    if (data.categoryOrder && typeof data.categoryOrder === "object") {
+      state.categoryOrder = data.categoryOrder;
     }
     if (data.orderTracking && typeof data.orderTracking === "object") {
       state.cloudTracking = { ...state.cloudTracking, ...data.orderTracking };

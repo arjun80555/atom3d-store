@@ -44,6 +44,10 @@
     products: [],
     coupons: {},
     settings: {},
+    categories: [],
+    categoryMeta: {},
+    categoryOrder: {},
+    openPickerCat: "Limited Time Deals",
     orders: [],
     cloudOrders: [],
     prodSearch: "",
@@ -91,6 +95,9 @@
       products: state.products,
       coupons: state.coupons,
       settings: state.settings,
+      categories: state.categories,
+      categoryMeta: state.categoryMeta,
+      categoryOrder: state.categoryOrder,
     };
     try {
       localStorage.setItem(STORAGE_OVERRIDE, JSON.stringify(payload));
@@ -125,6 +132,15 @@
       ...pickSettingsFromConfig(DEFAULT_CFG),
       ...(source?.settings || {}),
     };
+    state.categories = Array.isArray(source?.categories) && source.categories.length
+      ? deepClone(source.categories)
+      : deepClone(CATEGORIES);
+    state.categoryMeta = source?.categoryMeta && typeof source.categoryMeta === "object"
+      ? deepClone(source.categoryMeta)
+      : deepClone(window.CATEGORY_META || {});
+    state.categoryOrder = source?.categoryOrder && typeof source.categoryOrder === "object"
+      ? deepClone(source.categoryOrder)
+      : {};
     loadOrders();
     renderAll();
   }
@@ -475,17 +491,82 @@
   -------------------------------------------------------------------------- */
   function renderCounts() {
     document.getElementById("tabCountProducts").textContent = state.products.length;
+    const catCountEl = document.getElementById("tabCountCats");
+    if (catCountEl) catCountEl.textContent = Math.max(0, state.categories.length - 1);
     document.getElementById("tabCountCoupons").textContent = Object.keys(state.coupons).length;
     document.getElementById("tabCountOrders").textContent = state.orders.length;
     document.getElementById("admStoreLabel").textContent = state.settings.businessName || "ATOM3D";
   }
 
+  function matchesAdminCategory(p, cat) {
+    if (cat === "All") return true;
+    if (cat === "Boyz' Picks") return Array.isArray(p.audience) && p.audience.includes("boys");
+    if (cat === "Girls' Pick") return Array.isArray(p.audience) && p.audience.includes("girlies");
+    const meta = state.categoryMeta[cat];
+    if (meta && (meta.isDeal || Array.isArray(meta.productIds))) {
+      const ids = Array.isArray(meta.productIds) ? meta.productIds : [];
+      return ids.includes(p.id) || p.category === cat;
+    }
+    return p.category === cat;
+  }
+
+  function getOrderedRowsForCategory(cat) {
+    const base = state.products
+      .map((p, idx) => ({ p, idx }))
+      .filter(({ p }) => matchesAdminCategory(p, cat));
+    const order = state.categoryOrder[cat];
+    if (!Array.isArray(order) || order.length === 0) return base;
+    const pos = new Map(order.map((id, i) => [id, i]));
+    return base.sort((a, b) => {
+      const ia = pos.has(a.p.id) ? pos.get(a.p.id) : 9999;
+      const ib = pos.has(b.p.id) ? pos.get(b.p.id) : 9999;
+      return ia - ib;
+    });
+  }
+
+  function moveProductInCategory(prodId, direction) {
+    const cat = state.prodCat;
+    const orderedIds = getOrderedRowsForCategory(cat).map(({ p }) => p.id);
+    const i = orderedIds.indexOf(prodId);
+    if (i === -1) return;
+    const target = i + direction;
+    if (target < 0 || target >= orderedIds.length) return;
+    [orderedIds[i], orderedIds[target]] = [orderedIds[target], orderedIds[i]];
+    state.categoryOrder[cat] = orderedIds;
+    saveLocalOverride();
+    renderProducts();
+    toast(`Updated order for "${cat}"`);
+  }
+
+  function reorderProductByDrag(draggedId, targetId) {
+    if (!draggedId || !targetId || draggedId === targetId) return;
+    const cat = state.prodCat;
+    const orderedIds = getOrderedRowsForCategory(cat).map(({ p }) => p.id);
+    const fromIdx = orderedIds.indexOf(draggedId);
+    const toIdx = orderedIds.indexOf(targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = orderedIds.splice(fromIdx, 1);
+    orderedIds.splice(toIdx, 0, moved);
+    state.categoryOrder[cat] = orderedIds;
+    saveLocalOverride();
+    renderProducts();
+    toast(`Rearranged "${cat}" grid order!`);
+  }
+
+  function isInAnyDealCategory(prodId) {
+    return state.categories.some((c) => {
+      const m = state.categoryMeta[c];
+      return m?.isDeal && Array.isArray(m.productIds) && m.productIds.includes(prodId);
+    });
+  }
+
   function renderCategorySelects() {
     const filterSel = document.getElementById("admCatFilter");
     const modalSel = document.getElementById("pCategory");
-    const realCats = CATEGORIES.filter((c) => c !== "All" && c !== "Boyz' Picks" && c !== "Girls' Pick");
-    filterSel.innerHTML = CATEGORIES.map(
-      (c) => `<option value="${esc(c)}" ${c === state.prodCat ? "selected" : ""}>${c === "All" ? "All Categories" : esc(c)}</option>`
+    const specialSkip = new Set(["All", "Boyz' Picks", "Girls' Pick"]);
+    const realCats = state.categories.filter((c) => !specialSkip.has(c) && !state.categoryMeta[c]?.isDeal);
+    filterSel.innerHTML = state.categories.map(
+      (c) => `<option value="${esc(c)}" ${c === state.prodCat ? "selected" : ""}>${c === "All" ? "All Categories" : state.categoryMeta[c]?.isDeal ? `🔥 ${esc(c)}` : esc(c)}</option>`
     ).join("");
     modalSel.innerHTML = realCats
       .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)
@@ -494,36 +575,42 @@
 
   function renderProducts() {
     const wrap = document.getElementById("admProdList");
+    const hint = document.getElementById("admOrderHint");
     const q = state.prodSearch.trim().toLowerCase();
 
-    const rows = state.products
-      .map((p, idx) => ({ p, idx }))
-      .filter(({ p }) => {
-        if (state.prodCat === "Boyz' Picks") {
-          if (!Array.isArray(p.audience) || !p.audience.includes("boys")) return false;
-        } else if (state.prodCat === "Girls' Pick") {
-          if (!Array.isArray(p.audience) || !p.audience.includes("girlies")) return false;
-        } else if (state.prodCat !== "All" && p.category !== state.prodCat) {
-          return false;
-        }
-        if (q && !`${p.name} ${p.category} ${p.material}`.toLowerCase().includes(q)) return false;
-        return true;
-      });
+    if (hint) {
+      hint.innerHTML = q
+        ? `Clear search to rearrange the <strong>${esc(state.prodCat)}</strong> grid order.`
+        : `Arranging grid order for <strong>${esc(state.prodCat)}</strong> — use <strong>↑ / ↓</strong> buttons or drag <strong>⋮⋮</strong> handles. Click <strong>Publish Free</strong> when done!`;
+    }
+
+    const rows = getOrderedRowsForCategory(state.prodCat).filter(({ p }) => {
+      if (q && !`${p.name} ${p.category} ${p.material}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
 
     if (rows.length === 0) {
-      wrap.innerHTML = `<div class="adm-card" style="text-align:center;color:var(--muted)">No matching products. Try clearing search or click <strong>+ Add Product</strong>.</div>`;
+      wrap.innerHTML = `<div class="adm-card" style="text-align:center;color:var(--muted)">No matching products in <strong>${esc(state.prodCat)}</strong>. Try clearing search or add products in <strong>Categories &amp; Deals</strong>.</div>`;
       return;
     }
 
+    const canReorder = !q;
     wrap.innerHTML = rows
-      .map(({ p, idx }) => {
-        const disc = p.mrp > p.price ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0;
+      .map(({ p, idx }, pos) => {
+        const effPrice = isInAnyDealCategory(p.id) && Number(p.dealPrice) > 0 ? Number(p.dealPrice) : Number(p.price);
+        const disc = p.mrp > effPrice ? Math.round(((p.mrp - effPrice) / p.mrp) * 100) : 0;
+        const inDeal = isInAnyDealCategory(p.id);
         return `
-          <div class="prod-row" data-pidx="${idx}">
+          <div class="prod-row" data-pidx="${idx}" data-pid="${esc(p.id)}" ${canReorder ? 'draggable="true"' : ""}>
+            <div class="reorder-col">
+              <button type="button" class="move-btn" data-move-prod="${esc(p.id)}" data-dir="-1" title="Move up" ${!canReorder || pos === 0 ? "disabled" : ""}>▲</button>
+              <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+              <button type="button" class="move-btn" data-move-prod="${esc(p.id)}" data-dir="1" title="Move down" ${!canReorder || pos === rows.length - 1 ? "disabled" : ""}>▼</button>
+            </div>
             <img src="${esc(p.image)}" alt="${esc(p.name)}" />
             <div class="pr-info">
-              <strong>${esc(p.name)}${disc > 0 ? `<span class="disc-pill">-${disc}%</span>` : ""}</strong>
-              <span class="pr-meta">${esc(p.category)} &bull; ${esc(p.material || "PLA")} &bull; ${p.dispatchHours || 24}h</span>
+              <strong>${esc(p.name)}${disc > 0 ? `<span class="disc-pill">-${disc}%</span>` : ""}${inDeal ? `<span class="deal-mini-pill">🔥 DEAL ${p.dealPrice ? rupee(p.dealPrice) : ""}</span>` : ""}</strong>
+              <span class="pr-meta">#${pos + 1} in ${esc(state.prodCat)} &bull; ${esc(p.category)} &bull; ${esc(p.material || "PLA")}</span>
             </div>
             <div class="pr-prices">
               <div>
@@ -539,6 +626,73 @@
               <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${idx}">Edit</button>
               <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${idx}">Delete</button>
             </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function renderCategoryManager() {
+    const wrap = document.getElementById("admCatMgrList");
+    if (!wrap) return;
+    const builtIn = new Set(["All", "Boyz' Picks", "Girls' Pick"]);
+
+    wrap.innerHTML = state.categories
+      .map((cat, idx) => {
+        if (cat === "All") return "";
+        const meta = state.categoryMeta[cat] || { short: cat, subtitle: "", image: "assets/prod-lamp.jpg" };
+        const isDeal = Boolean(meta.isDeal);
+        const supportsPicker = isDeal || Array.isArray(meta.productIds);
+        const isOpen = state.openPickerCat === cat;
+        const selectedIds = new Set(Array.isArray(meta.productIds) ? meta.productIds : []);
+        const count = state.products.filter((p) => matchesAdminCategory(p, cat)).length;
+
+        const pickerHtml = isOpen
+          ? `<div class="cm-picker">
+              <div class="row-end" style="justify-content:space-between;">
+                <span style="font-size:12.5px;color:var(--ink-2)"><strong>Select products to show in ${isDeal ? "🔥 " : ""}${esc(cat)}</strong>${isDeal ? " (enter optional special Deal Price ₹):" : ":"}</span>
+                <button type="button" class="btn btn-outline btn-sm" data-toggle-picker="${esc(cat)}">Done</button>
+              </div>
+              <div class="cm-prod-grid">
+                ${state.products
+                  .map((p) => {
+                    const checked = selectedIds.has(p.id);
+                    return `
+                      <div class="cm-prod-item">
+                        <label>
+                          <input type="checkbox" data-cat-pick="${esc(cat)}" data-prod-id="${esc(p.id)}" ${checked ? "checked" : ""} />
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</span>
+                        </label>
+                        ${
+                          isDeal
+                            ? `<input type="number" class="cm-deal-price-input" min="1" placeholder="₹${p.price}" value="${p.dealPrice || ""}" data-set-deal-price="${esc(p.id)}" title="Deal price (₹) — leave blank to use ₹${p.price}" />`
+                            : `<small class="mono" style="color:var(--muted)">₹${p.price}</small>`
+                        }
+                      </div>`;
+                  })
+                  .join("")}
+              </div>
+            </div>`
+          : "";
+
+        return `
+          <div class="cat-mgr-card ${isDeal ? "is-deal" : ""}">
+            <div class="cm-top">
+              <div class="cm-left">
+                <img src="${esc(meta.image || "assets/prod-lamp.jpg")}" alt="${esc(cat)}" />
+                <div>
+                  <strong>${isDeal ? "🔥 " : ""}${esc(cat)}${isDeal ? `<span class="deal-mini-pill">ANIMATED FLAMES</span>` : ""}</strong>
+                  <div class="pr-meta">${esc(meta.subtitle || "Category")} &bull; ${count} product${count === 1 ? "" : "s"}</div>
+                </div>
+              </div>
+              <div class="cm-actions">
+                <button type="button" class="move-btn" data-move-cat="${idx}" data-dir="-1" title="Move category left/up" ${idx <= 1 ? "disabled" : ""}>▲</button>
+                <button type="button" class="move-btn" data-move-cat="${idx}" data-dir="1" title="Move category right/down" ${idx >= state.categories.length - 1 ? "disabled" : ""}>▼</button>
+                ${supportsPicker || !builtIn.has(cat) ? `<button type="button" class="btn btn-primary btn-sm" data-toggle-picker="${esc(cat)}">${isOpen ? "Hide Picker" : isDeal ? "Select Deal Products" : "Pick Products"}</button>` : ""}
+                <button type="button" class="btn btn-outline btn-sm" data-jump-reorder="${esc(cat)}">Arrange Grid</button>
+                ${!builtIn.has(cat) && cat !== "Limited Time Deals" ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-cat="${esc(cat)}">Delete</button>` : ""}
+              </div>
+            </div>
+            ${pickerHtml}
           </div>`;
       })
       .join("");
@@ -800,6 +954,7 @@
     renderCounts();
     renderCategorySelects();
     renderProducts();
+    renderCategoryManager();
     renderCoupons();
     renderSettings();
     renderOrders();
@@ -816,6 +971,7 @@
       document.getElementById("pName").value = "";
       document.getElementById("pCategory").value = CATEGORIES[1] || "Desk & Tech";
       document.getElementById("pPrice").value = 399;
+      document.getElementById("pDealPrice").value = "";
       document.getElementById("pMrp").value = 599;
       document.getElementById("pDispatch").value = 24;
       document.getElementById("pMaterial").value = "Matte PLA+";
@@ -833,6 +989,7 @@
       document.getElementById("pName").value = p.name;
       document.getElementById("pCategory").value = p.category;
       document.getElementById("pPrice").value = p.price;
+      document.getElementById("pDealPrice").value = p.dealPrice || "";
       document.getElementById("pMrp").value = p.mrp || p.price;
       document.getElementById("pDispatch").value = p.dispatchHours || 24;
       document.getElementById("pMaterial").value = p.material || "";
@@ -903,10 +1060,10 @@
 
   function buildProductsJs() {
     return (
-      `/**\n * LayerCraft Studio — Product Catalog (exported from Admin Dashboard)\n */\n` +
+      `/**\n * ATOM3D — Product Catalog (exported from Admin Dashboard)\n */\n` +
       `window.PRODUCTS = ${JSON.stringify(state.products, null, 2)};\n\n` +
-      `window.CATEGORIES = ${JSON.stringify(CATEGORIES, null, 2)};\n\n` +
-      `window.CATEGORY_META = ${JSON.stringify(window.CATEGORY_META || {}, null, 2)};\n`
+      `window.CATEGORIES = ${JSON.stringify(state.categories, null, 2)};\n\n` +
+      `window.CATEGORY_META = ${JSON.stringify(state.categoryMeta, null, 2)};\n`
     );
   }
 
@@ -1006,6 +1163,8 @@
 
       const name = document.getElementById("pName").value.trim();
       const price = Math.max(1, Number(document.getElementById("pPrice").value) || 1);
+      const dealRaw = Number(document.getElementById("pDealPrice").value) || 0;
+      const dealPrice = dealRaw > 0 && dealRaw < price ? dealRaw : undefined;
       const mrp = Math.max(price, Number(document.getElementById("pMrp").value) || price);
       const colors = document
         .getElementById("pColors")
@@ -1034,6 +1193,7 @@
         name,
         category: document.getElementById("pCategory").value,
         price,
+        ...(dealPrice ? { dealPrice } : {}),
         mrp,
         dispatchHours: Math.max(1, Number(document.getElementById("pDispatch").value) || 24),
         material: document.getElementById("pMaterial").value.trim() || "Matte PLA+",
@@ -1079,6 +1239,14 @@
     });
 
     document.getElementById("admProdList").addEventListener("click", (e) => {
+      const moveBtn = e.target.closest("[data-move-prod]");
+      if (moveBtn) {
+        moveProductInCategory(
+          moveBtn.getAttribute("data-move-prod"),
+          Number(moveBtn.getAttribute("data-dir"))
+        );
+        return;
+      }
       const editBtn = e.target.closest("[data-edit-prod]");
       if (editBtn) {
         openProdModal(Number(editBtn.getAttribute("data-edit-prod")));
@@ -1094,6 +1262,146 @@
           renderAll();
           toast(`Removed "${name}"`);
         }
+      }
+    });
+
+    // Desktop drag-and-drop reorder inside Products tab
+    let draggedProdId = null;
+    const prodListEl = document.getElementById("admProdList");
+    prodListEl.addEventListener("dragstart", (e) => {
+      const row = e.target.closest(".prod-row[data-pid]");
+      if (!row) return;
+      draggedProdId = row.getAttribute("data-pid");
+      row.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+    });
+    prodListEl.addEventListener("dragover", (e) => {
+      const row = e.target.closest(".prod-row[data-pid]");
+      if (!row || !draggedProdId) return;
+      e.preventDefault();
+      prodListEl.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+      if (row.getAttribute("data-pid") !== draggedProdId) row.classList.add("drag-over");
+    });
+    prodListEl.addEventListener("drop", (e) => {
+      const row = e.target.closest(".prod-row[data-pid]");
+      if (!row || !draggedProdId) return;
+      e.preventDefault();
+      const targetId = row.getAttribute("data-pid");
+      prodListEl.querySelectorAll(".drag-over, .dragging").forEach((el) => el.classList.remove("drag-over", "dragging"));
+      reorderProductByDrag(draggedProdId, targetId);
+      draggedProdId = null;
+    });
+    prodListEl.addEventListener("dragend", () => {
+      draggedProdId = null;
+      prodListEl.querySelectorAll(".drag-over, .dragging").forEach((el) => el.classList.remove("drag-over", "dragging"));
+    });
+
+    // Categories & Limited Time Deals Manager
+    document.getElementById("ncImageFile")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        document.getElementById("ncImage").value = await resizeImageToDataUrl(file);
+        toast("Category thumbnail ready!");
+      } catch {
+        toast("Could not read image.");
+      }
+    });
+
+    document.getElementById("addCatForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("ncName").value.trim();
+      if (!name) return toast("Enter a category name.");
+      if (state.categories.some((c) => c.toLowerCase() === name.toLowerCase())) {
+        return toast(`Category "${name}" already exists.`);
+      }
+      const subtitle = document.getElementById("ncSubtitle").value.trim() || "Curated 3D prints";
+      const image = document.getElementById("ncImage").value.trim() || "assets/prod-lamp.jpg";
+      const isDeal = document.getElementById("ncIsDeal").checked;
+      state.categories.push(name);
+      state.categoryMeta[name] = {
+        short: name,
+        subtitle,
+        image,
+        isDeal,
+        productIds: [],
+      };
+      state.openPickerCat = name;
+      saveLocalOverride();
+      renderAll();
+      e.target.reset();
+      toast(`Created category "${name}"! Pick products below.`);
+    });
+
+    document.getElementById("admCatMgrList")?.addEventListener("click", (e) => {
+      const moveCat = e.target.closest("[data-move-cat]");
+      if (moveCat) {
+        const idx = Number(moveCat.getAttribute("data-move-cat"));
+        const dir = Number(moveCat.getAttribute("data-dir"));
+        const target = idx + dir;
+        if (target >= 1 && target < state.categories.length) {
+          [state.categories[idx], state.categories[target]] = [state.categories[target], state.categories[idx]];
+          saveLocalOverride();
+          renderAll();
+          toast("Updated category order!");
+        }
+        return;
+      }
+      const togglePicker = e.target.closest("[data-toggle-picker]");
+      if (togglePicker) {
+        const cat = togglePicker.getAttribute("data-toggle-picker");
+        state.openPickerCat = state.openPickerCat === cat ? "" : cat;
+        renderCategoryManager();
+        return;
+      }
+      const jumpReorder = e.target.closest("[data-jump-reorder]");
+      if (jumpReorder) {
+        state.prodCat = jumpReorder.getAttribute("data-jump-reorder");
+        renderCategorySelects();
+        renderProducts();
+        switchTab("products");
+        return;
+      }
+      const delCat = e.target.closest("[data-del-cat]");
+      if (delCat) {
+        const cat = delCat.getAttribute("data-del-cat");
+        if (confirm(`Delete category "${cat}"? (Products inside stay safe in All.)`)) {
+          state.categories = state.categories.filter((c) => c !== cat);
+          delete state.categoryMeta[cat];
+          delete state.categoryOrder[cat];
+          if (state.prodCat === cat) state.prodCat = "All";
+          saveLocalOverride();
+          renderAll();
+          toast(`Deleted "${cat}"`);
+        }
+      }
+    });
+
+    document.getElementById("admCatMgrList")?.addEventListener("change", (e) => {
+      const pick = e.target.getAttribute("data-cat-pick");
+      if (pick) {
+        const prodId = e.target.getAttribute("data-prod-id");
+        if (!state.categoryMeta[pick]) state.categoryMeta[pick] = { short: pick, subtitle: "", image: "assets/prod-lamp.jpg", productIds: [] };
+        const arr = new Set(Array.isArray(state.categoryMeta[pick].productIds) ? state.categoryMeta[pick].productIds : []);
+        if (e.target.checked) arr.add(prodId);
+        else arr.delete(prodId);
+        state.categoryMeta[pick].productIds = Array.from(arr);
+        saveLocalOverride();
+        renderCounts();
+        renderProducts();
+        toast(e.target.checked ? `Added to "${pick}"!` : `Removed from "${pick}"`);
+        return;
+      }
+      const dealPriceId = e.target.getAttribute("data-set-deal-price");
+      if (dealPriceId) {
+        const p = state.products.find((item) => item.id === dealPriceId);
+        if (!p) return;
+        const val = Number(e.target.value) || 0;
+        if (val > 0 && val < p.price) p.dealPrice = val;
+        else delete p.dealPrice;
+        saveLocalOverride();
+        renderProducts();
+        toast(val > 0 ? `Deal price set to ${rupee(val)} for "${p.name}"` : `Reset deal price for "${p.name}"`);
       }
     });
 
@@ -1348,6 +1656,9 @@
             products: state.products,
             coupons: state.coupons,
             settings: state.settings,
+            categories: state.categories,
+            categoryMeta: state.categoryMeta,
+            categoryOrder: state.categoryOrder,
             orderTracking: buildPublicOrderTracking(),
           }),
         });

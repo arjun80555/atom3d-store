@@ -4827,6 +4827,314 @@ body[data-vibe="girlies"] .site-header {
   }
 }
 
+/* ==========================================================================
+   Limited Time Deals — Animated Moving Flames & High-Impact Strike Price
+   ========================================================================== */
+.deals-section {
+  padding: 10px 0 30px;
+}
+
+.deals-banner {
+  position: relative;
+  padding: 24px 22px 26px;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(ellipse 70% 50% at 50% -10%, rgba(255, 87, 34, 0.2), transparent 68%),
+    linear-gradient(180deg, #1b1214 0%, #121015 100%);
+  border: 1.5px solid rgba(255, 107, 43, 0.42);
+  box-shadow: 0 18px 46px rgba(255, 69, 0, 0.14), inset 0 1px 0 rgba(255, 193, 7, 0.18);
+  overflow: hidden;
+}
+
+.deals-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.deals-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.deals-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 2.6vw, 2rem);
+  letter-spacing: -0.025em;
+  background: linear-gradient(95deg, #fde047 0%, #fb923c 45%, #ef4444 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.deals-subtitle {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  color: #e4c6ba;
+}
+
+.deals-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+/* Deal pill in top bar / filter strips */
+.cat-strip-btn.deal-tab,
+.pill-btn.deal-tab {
+  color: #fdba74;
+  border-color: rgba(249, 115, 22, 0.4);
+  background: rgba(249, 115, 22, 0.1);
+}
+.cat-strip-btn.deal-tab.active,
+.pill-btn.deal-tab.active {
+  background: linear-gradient(135deg, #ef4444, #f97316 55%, #facc15);
+  color: #1a0b04;
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.cat-vcard.deal-card-tab {
+  border-color: rgba(249, 115, 22, 0.48);
+  background: linear-gradient(180deg, rgba(249, 115, 22, 0.12), #15141a);
+}
+
+/* Individual Deal Product Card */
+.product-card.is-deal {
+  position: relative;
+  border: 1.5px solid rgba(255, 107, 43, 0.55);
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 100%, rgba(255, 77, 0, 0.12), transparent 72%),
+    #161215;
+  box-shadow: 0 8px 26px rgba(255, 69, 0, 0.14);
+}
+
+.product-card.is-deal:hover {
+  border-color: #fb923c;
+  box-shadow: 0 14px 36px rgba(255, 87, 34, 0.28);
+}
+
+.deal-badge-flame {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #1b0a02;
+  background: linear-gradient(95deg, #fde047 0%, #fb923c 55%, #ef4444 100%);
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.65);
+  z-index: 3;
+}
+
+.deal-save-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fff;
+  background: #dc2626;
+  box-shadow: 0 0 12px rgba(220, 38, 38, 0.55);
+  z-index: 3;
+}
+
+/* Bold, unmistakable old-price strike-through */
+.deal-price-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.deal-old-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.deal-old-price {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  color: #9ca3af;
+}
+
+.deal-old-price::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: 52%;
+  height: 2.5px;
+  background: #ef4444;
+  border-radius: 2px;
+  transform: rotate(-8deg);
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.65);
+}
+
+.deal-off-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fca5a5;
+}
+
+/* New Deal Price wrapped with live animated flames */
+.deal-new-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 4px 10px 4px 8px;
+  border-radius: 10px;
+  background: linear-gradient(95deg, rgba(239, 68, 68, 0.2), rgba(249, 115, 22, 0.22), rgba(250, 204, 21, 0.16));
+  border: 1px solid rgba(251, 146, 60, 0.55);
+  box-shadow: 0 0 18px rgba(249, 115, 22, 0.28);
+  overflow: hidden;
+}
+
+.deal-new-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 20%, rgba(254, 240, 138, 0.24) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: dealShimmer 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes dealShimmer {
+  0% { transform: translateX(-100%); }
+  55%, 100% { transform: translateX(120%); }
+}
+
+.deal-new-price {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.1;
+  background: linear-gradient(180deg, #fef08a 0%, #fb923c 65%, #ef4444 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Crisp Animated Vector Flame */
+.flame-svg {
+  display: inline-block;
+  flex-shrink: 0;
+  transform-origin: 50% 90%;
+  animation: flameDance 0.85s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.8));
+}
+
+.flame-svg.lg {
+  width: 30px;
+  height: 30px;
+}
+
+.flame-svg.sm {
+  width: 18px;
+  height: 18px;
+}
+
+.flame-svg.xs {
+  width: 13px;
+  height: 13px;
+}
+
+.flame-inner {
+  transform-origin: 50% 92%;
+  animation: flameCore 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes flameDance {
+  0%   { transform: scale(0.95, 0.94) rotate(-4deg); }
+  50%  { transform: scale(1.06, 1.12) rotate(3deg); }
+  100% { transform: scale(0.98, 1.04) rotate(-2deg); }
+}
+
+@keyframes flameCore {
+  0%   { transform: scaleY(0.88) translateY(1px); opacity: 0.9; }
+  100% { transform: scaleY(1.12) translateY(-1px); opacity: 1; }
+}
+
+/* Floating spark embers behind hot deal banner */
+.deal-ember {
+  position: absolute;
+  bottom: -10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fef08a 0%, #f97316 70%, transparent 100%);
+  opacity: 0;
+  pointer-events: none;
+  animation: emberFloat 3.4s ease-in infinite;
+}
+
+@keyframes emberFloat {
+  0%   { transform: translateY(0) translateX(0) scale(0.6); opacity: 0; }
+  18%  { opacity: 0.9; }
+  100% { transform: translateY(-220px) translateX(26px) scale(0.2); opacity: 0; }
+}
+
+@media (max-width: 960px) {
+  .deals-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .deals-banner {
+    padding: 18px 14px 20px;
+  }
+  .deals-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .deal-new-price {
+    font-size: 16.5px;
+  }
+  .deal-old-price {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 340px) {
+  .deals-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flame-svg,
+  .flame-inner,
+  .deal-new-wrap::before,
+  .deal-ember {
+    animation: none !important;
+  }
+}
+
 /* Print Receipt Styling */
 @media print {
   body * {
