@@ -4,11 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ATOM3D — Precision 3D Printing Shop &amp; Custom Orders | UPI &amp; COD</title>
+  <link rel="icon" type="image/jpeg" href="assets/atom3d-logo.jpg" />
   <meta name="description" content="Shop precision 3D printed desk accessories, home decor, personalized gifts, miniatures & custom 3D print orders at ATOM3D. Submit a 3D model link or file for a quote. Direct UPI payment or optional COD (₹50 advance)." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=atom3d-luxe-1" />
+  <link rel="stylesheet" href="css/styles.css?v=atom3d-brand-1" />
 </head>
 <body>
   <!-- Top Announcement Strip -->
@@ -28,13 +29,8 @@
     <div class="container header-inner">
       <!-- Brand -->
       <a href="#top" class="brand" aria-label="ATOM3D Home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
-            <path d="M14 2.5L25 8.8V19.2L14 25.5L3 19.2V8.8L14 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-            <path d="M3 8.8L14 15.1L25 8.8" stroke="#F97316" stroke-width="2" stroke-linejoin="round"/>
-            <path d="M14 15.1V25.5" stroke="currentColor" stroke-width="2"/>
-            <circle cx="14" cy="14" r="2.6" fill="#F8FAFC"/>
-          </svg>
+        <span class="brand-mark brand-logo-img">
+          <img src="assets/atom3d-logo.jpg" alt="ATOM3D Logo" />
         </span>
         <span class="brand-text">
           <strong data-config="businessName">ATOM3D</strong>
@@ -102,6 +98,10 @@
     <!-- Easy Category Quick-Jump Strip inside sticky header -->
     <div class="cat-strip-wrap">
       <div class="container cat-strip" id="headerCatStrip" aria-label="Quick categories"></div>
+    </div>
+    <!-- Unique 3D-printer filament scroll progress bar -->
+    <div class="scroll-filament-track" aria-hidden="true">
+      <div class="scroll-filament-bar" id="scrollFilamentBar"></div>
     </div>
   </header>
 
@@ -198,8 +198,42 @@
       </div>
     </section>
 
+    <!-- Curated Vibe Spotlight: For the Boys & For the Girlies -->
+    <section class="vibe-section" aria-label="Shop by vibe" data-reveal>
+      <div class="container">
+        <div class="section-inline-head">
+          <div>
+            <span class="section-tag">CURATED PICKS</span>
+            <h2>Shop by Vibe</h2>
+          </div>
+          <span class="vibe-sub-note">Pick your crowd &bull; Made in Chennai</span>
+        </div>
+        <div class="vibe-grid">
+          <button type="button" class="vibe-card vibe-boys" data-cat="For the Boys">
+            <img src="assets/prod-headphone-stand.jpg" alt="For the Boys 3D printed tech and desk gear" loading="lazy" />
+            <div class="vibe-overlay">
+              <span class="vibe-pill">MEN &amp; DESK SETUPS</span>
+              <h3>For the Boys</h3>
+              <p>Tech stands, flexi dragons, camera mounts &amp; clean desk gear</p>
+              <span class="vibe-cta">Shop picks &rarr; <small id="vibeCountBoys"></small></span>
+            </div>
+          </button>
+
+          <button type="button" class="vibe-card vibe-girlies" data-cat="For the Girlies">
+            <img src="assets/prod-planter.jpg" alt="For the Girlies aesthetic 3D printed decor and gifts" loading="lazy" />
+            <div class="vibe-overlay">
+              <span class="vibe-pill">WOMEN &amp; AESTHETICS</span>
+              <h3>For the Girlies</h3>
+              <p>Glow lamps, ribbed planters, cute flexi keychains &amp; custom gifts</p>
+              <span class="vibe-cta">Shop picks &rarr; <small id="vibeCountGirlies"></small></span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Visual Shop by Category Carousel (Super Easy Thumb Discovery) -->
-    <section class="cat-carousel-section" id="categories" aria-label="Shop by category">
+    <section class="cat-carousel-section" id="categories" aria-label="Shop by category" data-reveal>
       <div class="container">
         <div class="section-inline-head">
           <div>
@@ -213,7 +247,7 @@
     </section>
 
     <!-- Flexible Payment Options Section (Full Payment Primary + Optional COD) -->
-    <section class="cod-strip" id="cod-info" aria-label="Payment options">
+    <section class="cod-strip" id="cod-info" aria-label="Payment options" data-reveal>
       <div class="container">
         <div class="cod-banner">
           <div class="cod-banner-head">
@@ -326,7 +360,7 @@
     </section>
 
     <!-- Custom 3D Printing Order Section (Link or File -> Email Quote via Netlify Forms) -->
-    <section class="custom-section" id="custom-print">
+    <section class="custom-section" id="custom-print" data-reveal>
       <div class="container custom-grid">
         <div class="custom-info">
           <span class="section-tag">CUSTOM ORDERS</span>
@@ -464,7 +498,7 @@
     </section>
 
     <!-- FAQ Section -->
-    <section class="faq-section" id="faq">
+    <section class="faq-section" id="faq" data-reveal>
       <div class="container faq-wrap">
         <div class="faq-intro">
           <span class="section-tag">HELP & FAQS</span>
@@ -506,7 +540,10 @@
   <footer class="site-footer">
     <div class="container footer-grid">
       <div class="footer-brand">
-        <strong data-config="businessName">ATOM3D</strong>
+        <div class="footer-logo-lockup">
+          <img src="assets/atom3d-logo.jpg" alt="ATOM3D Logo" class="footer-logo-img" />
+          <strong data-config="businessName">ATOM3D</strong>
+        </div>
         <p data-config="tagline">Precision 3D Prints &amp; Custom Orders, Made in India</p>
         <p class="footer-loc">Workshop: <span data-config="cityState">Chennai, Tamil Nadu</span></p>
         <div class="footer-badges">
@@ -709,8 +746,8 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="js/config.js?v=atom3d-orders-v3"></script>
-  <script src="js/products.js?v=atom3d-orders-v3"></script>
-  <script src="js/app.js?v=atom3d-orders-v3"></script>
+  <script src="js/config.js?v=atom3d-brand-1"></script>
+  <script src="js/products.js?v=atom3d-brand-1"></script>
+  <script src="js/app.js?v=atom3d-brand-1"></script>
 </body>
 </html>

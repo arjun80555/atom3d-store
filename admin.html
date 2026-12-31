@@ -4,23 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Store Admin — ATOM3D (Free Manager)</title>
+  <link rel="icon" type="image/jpeg" href="assets/atom3d-logo.jpg" />
   <meta name="robots" content="noindex, nofollow" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=atom3d-luxe-1" />
+  <link rel="stylesheet" href="css/admin.css?v=atom3d-brand-1" />
 </head>
 <body>
   <!-- Password Lock Screen (Server-verified on Netlify; blocks unauthorized visitors from viewing admin controls) -->
   <div class="adm-lock-screen" id="admLockScreen">
     <div class="adm-lock-card">
-      <span class="adm-mark adm-lock-mark" aria-hidden="true">
-        <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
-          <path d="M14 2.5L25 8.8V19.2L14 25.5L3 19.2V8.8L14 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M3 8.8L14 15.1L25 8.8" stroke="#F97316" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M14 15.1V25.5" stroke="currentColor" stroke-width="2"/>
-          <circle cx="14" cy="14" r="2.6" fill="#F8FAFC"/>
-        </svg>
+      <span class="adm-mark adm-lock-mark adm-logo-img">
+        <img src="assets/atom3d-logo.jpg" alt="ATOM3D Logo" />
       </span>
       <h1>ATOM3D Admin</h1>
       <p id="admLockSubtitle">Checking connection security...</p>
@@ -50,13 +46,8 @@
   <header class="adm-header">
     <div class="adm-container adm-header-inner">
       <div class="adm-brand">
-        <span class="adm-mark" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
-            <path d="M14 2.5L25 8.8V19.2L14 25.5L3 19.2V8.8L14 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-            <path d="M3 8.8L14 15.1L25 8.8" stroke="#F97316" stroke-width="2" stroke-linejoin="round"/>
-            <path d="M14 15.1V25.5" stroke="currentColor" stroke-width="2"/>
-            <circle cx="14" cy="14" r="2.6" fill="#F8FAFC"/>
-          </svg>
+        <span class="adm-mark adm-logo-img">
+          <img src="assets/atom3d-logo.jpg" alt="ATOM3D Logo" />
         </span>
         <div>
           <strong>Store Admin</strong>
@@ -491,6 +482,20 @@
           <span>Allow customer custom text / personalization note</span>
         </label>
 
+        <div class="field">
+          <label>Vibe / Audience Collections (shows inside these tabs too)</label>
+          <div class="row-gap" style="flex-wrap:wrap;">
+            <label class="check-line" style="margin:0;">
+              <input type="checkbox" id="pAudBoys" value="boys" />
+              <span>For the Boys</span>
+            </label>
+            <label class="check-line" style="margin:0;">
+              <input type="checkbox" id="pAudGirlies" value="girlies" />
+              <span>For the Girlies</span>
+            </label>
+          </div>
+        </div>
+
         <div class="modal-foot">
           <button type="button" class="btn btn-outline" id="cancelProdModalBtn">Cancel</button>
           <button type="submit" class="btn btn-primary btn-lg">Save Product</button>
@@ -503,8 +508,8 @@
 
   <div class="toast-wrap" id="admToastWrap" aria-live="polite"></div>
 
-  <script src="js/config.js?v=atom3d-orders-v3"></script>
-  <script src="js/products.js?v=atom3d-orders-v3"></script>
-  <script src="js/admin.js?v=atom3d-orders-v3"></script>
+  <script src="js/config.js?v=atom3d-brand-1"></script>
+  <script src="js/products.js?v=atom3d-brand-1"></script>
+  <script src="js/admin.js?v=atom3d-brand-1"></script>
 </body>
 </html>

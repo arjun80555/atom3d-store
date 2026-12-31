@@ -4183,6 +4183,281 @@ body {
   }
 }
 
+/* ==========================================================================
+   ATOM3D Brand Logo, Hex Backdrop, Vibe Cards & Scroll Animations
+   ========================================================================== */
+
+/* Subtle matte hexagon grid echoing the official ATOM3D logo background */
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 72% 38% at 50% -10%, rgba(255, 62, 138, 0.08), transparent 62%),
+    radial-gradient(ellipse 52% 30% at 90% 2%, rgba(0, 212, 255, 0.06), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16.17V48.5L28 64.67L0 48.5V16.17L28 0ZM28 48.5L56 64.67V97H0V64.67L28 48.5Z' fill='none' stroke='%23ffffff' stroke-opacity='0.025' stroke-width='1'/%3E%3C/svg%3E");
+  background-attachment: fixed, fixed, scroll;
+}
+
+/* Official Logo Lockup */
+.brand-logo-img {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 18px rgba(255, 62, 138, 0.22), 0 0 10px rgba(0, 212, 255, 0.16);
+  transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
+}
+
+.brand:hover .brand-logo-img {
+  transform: scale(1.06) rotate(-2deg);
+  box-shadow: 0 0 24px rgba(255, 62, 138, 0.35), 0 0 18px rgba(0, 212, 255, 0.28);
+}
+
+.brand-logo-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.footer-logo-lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.footer-logo-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 16px rgba(255, 62, 138, 0.2);
+}
+
+.footer-logo-lockup strong {
+  margin-bottom: 0 !important;
+}
+
+/* Signature 3D-printer filament scroll progress bar */
+.scroll-filament-track {
+  position: relative;
+  height: 2.5px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+
+.scroll-filament-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ff1f7a 0%, #ff9a3d 34%, #7c3aed 68%, #00d4ff 100%);
+  box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+  transition: width 0.08s linear;
+}
+
+/* Shop by Vibe — For the Boys & For the Girlies */
+.vibe-section {
+  padding: 12px 0 28px;
+}
+
+.vibe-sub-note {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.vibe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.vibe-card {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 220px;
+  padding: 0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.3s var(--ease), border-color 0.3s, box-shadow 0.3s;
+}
+
+.vibe-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transition: transform 0.55s var(--ease);
+}
+
+.vibe-card:hover img {
+  transform: scale(1.06);
+}
+
+.vibe-card:hover {
+  transform: translateY(-4px);
+}
+
+.vibe-boys:hover {
+  border-color: rgba(0, 212, 255, 0.55);
+  box-shadow: 0 18px 40px rgba(0, 212, 255, 0.14);
+}
+
+.vibe-girlies:hover {
+  border-color: rgba(255, 77, 141, 0.55);
+  box-shadow: 0 18px 40px rgba(255, 77, 141, 0.16);
+}
+
+.vibe-overlay {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 24px 22px 20px;
+  background: linear-gradient(180deg, rgba(11, 13, 18, 0.08) 0%, rgba(11, 13, 18, 0.82) 52%, rgba(11, 13, 18, 0.96) 100%);
+}
+
+.vibe-pill {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  color: #f5f7fa;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.vibe-boys .vibe-pill {
+  color: #7eeeff;
+  border-color: rgba(0, 212, 255, 0.38);
+  background: rgba(0, 212, 255, 0.12);
+}
+
+.vibe-girlies .vibe-pill {
+  color: #ff9ec4;
+  border-color: rgba(255, 77, 141, 0.42);
+  background: rgba(255, 77, 141, 0.14);
+}
+
+.vibe-overlay h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.vibe-overlay p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  color: #d6dce8;
+  max-width: 360px;
+}
+
+.vibe-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fdba74;
+}
+
+.vibe-cta small {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: #cbd2df;
+}
+
+/* Smooth Hero Stagger Entrance */
+@keyframes heroRise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.hero-copy > * {
+  animation: heroRise 0.6s var(--ease) backwards;
+}
+.hero-copy > *:nth-child(1) { animation-delay: 0.04s; }
+.hero-copy > *:nth-child(2) { animation-delay: 0.11s; }
+.hero-copy > *:nth-child(3) { animation-delay: 0.18s; }
+.hero-copy > *:nth-child(4) { animation-delay: 0.25s; }
+.hero-copy > *:nth-child(5) { animation-delay: 0.32s; }
+
+.hero-mosaic .hm-tile {
+  animation: heroRise 0.65s var(--ease) backwards;
+}
+.hero-mosaic .hm-tile:nth-child(1) { animation-delay: 0.1s; }
+.hero-mosaic .hm-tile:nth-child(2) { animation-delay: 0.18s; }
+.hero-mosaic .hm-tile:nth-child(3) { animation-delay: 0.26s; }
+.hero-mosaic .hm-tile:nth-child(4) { animation-delay: 0.34s; }
+
+/* Scroll-Reveal Section Transitions */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.65s var(--ease), transform 0.65s var(--ease);
+  will-change: opacity, transform;
+}
+
+[data-reveal].is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Product Card Staggered Entrance */
+@keyframes cardPopIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.product-card.card-enter {
+  animation: cardPopIn 0.48s var(--ease) var(--stagger, 0ms) backwards;
+}
+
+/* Mobile refinements */
+@media (max-width: 680px) {
+  .vibe-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .vibe-card {
+    min-height: 175px;
+  }
+  .vibe-sub-note {
+    display: none;
+  }
+  .vibe-overlay {
+    padding: 18px 16px 15px;
+  }
+}
+
+/* Respect accessibility motion preference */
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal],
+  .hero-copy > *,
+  .hero-mosaic .hm-tile,
+  .product-card.card-enter {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+  .scroll-filament-bar {
+    transition: none;
+  }
+}
+
 /* Print Receipt Styling */
 @media print {
   body * {

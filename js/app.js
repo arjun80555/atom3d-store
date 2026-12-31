@@ -174,8 +174,15 @@
   /* --------------------------------------------------------------------------
      Navigation & Category Strips
   -------------------------------------------------------------------------- */
+  function matchesCategory(p, cat) {
+    if (cat === "All") return true;
+    if (cat === "For the Boys") return Array.isArray(p.audience) && p.audience.includes("boys");
+    if (cat === "For the Girlies") return Array.isArray(p.audience) && p.audience.includes("girlies");
+    return p.category === cat;
+  }
+
   function getCategoryStats(cat) {
-    const items = cat === "All" ? PRODUCTS : PRODUCTS.filter((p) => p.category === cat);
+    const items = PRODUCTS.filter((p) => matchesCategory(p, cat));
     const minPrice = items.length ? Math.min(...items.map((p) => p.price)) : 0;
     return { count: items.length, minPrice };
   }
@@ -187,6 +194,12 @@
     const footerCats = document.getElementById("footerCatLinks");
     const visualRail = document.getElementById("catVisualRail");
     const sheetCatGrid = document.getElementById("sheetCatGrid");
+
+    // Keep Vibe card live counts synced
+    const boysCountEl = document.getElementById("vibeCountBoys");
+    const girliesCountEl = document.getElementById("vibeCountGirlies");
+    if (boysCountEl) boysCountEl.textContent = `(${getCategoryStats("For the Boys").count})`;
+    if (girliesCountEl) girliesCountEl.textContent = `(${getCategoryStats("For the Girlies").count})`;
 
     const buildCatButton = (cat, cls) =>
       `<button type="button" class="${cls} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">${esc(cat)}</button>`;
@@ -259,7 +272,7 @@
   function getFilteredProducts() {
     const q = state.search.trim().toLowerCase();
     let list = PRODUCTS.filter((p) => {
-      if (state.category !== "All" && p.category !== state.category) return false;
+      if (!matchesCategory(p, state.category)) return false;
       if (!matchesPriceFilter(p)) return false;
       if (state.customOnly && !p.customizable) return false;
       if (state.fastOnly && p.dispatchHours > 24) return false;
@@ -365,7 +378,7 @@
 
     empty.hidden = true;
     grid.innerHTML = list
-      .map((p) => {
+      .map((p, idx) => {
         const swatches = p.colors
           .slice(0, 4)
           .map((c) => `<span class="swatch-dot" title="${esc(c.name)}" style="background:${c.hex}"></span>`)
@@ -373,7 +386,7 @@
         const more = p.colors.length > 4 ? `<span class="pc-swatch-more">+${p.colors.length - 4}</span>` : "";
 
         return `
-          <article class="product-card" data-product-id="${esc(p.id)}">
+          <article class="product-card card-enter" style="--stagger:${Math.min(idx, 11) * 45}ms" data-product-id="${esc(p.id)}">
             <div class="pc-media" data-open-product="${esc(p.id)}">
               <img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" />
               ${p.badge ? `<span class="pc-badge ${esc(p.badgeType || "")}">${esc(p.badge)}</span>` : ""}
@@ -1909,10 +1922,18 @@
   -------------------------------------------------------------------------- */
   const STORAGE_ADMIN_OVERRIDE = "layercraft_admin_store_v1";
 
+  const DEFAULT_AUDIENCE_BY_ID = Object.fromEntries(
+    PRODUCTS.filter((p) => Array.isArray(p.audience)).map((p) => [p.id, p.audience])
+  );
+
   function applyStoreOverrides(data) {
     if (!data || typeof data !== "object") return;
     if (Array.isArray(data.products) && data.products.length > 0) {
-      PRODUCTS.splice(0, PRODUCTS.length, ...data.products);
+      const merged = data.products.map((p) => ({
+        ...p,
+        audience: Array.isArray(p.audience) ? p.audience : DEFAULT_AUDIENCE_BY_ID[p.id] || [],
+      }));
+      PRODUCTS.splice(0, PRODUCTS.length, ...merged);
     }
     if (data.coupons && typeof data.coupons === "object") {
       CFG.coupons = data.coupons;
@@ -1943,6 +1964,47 @@
   }
 
   /* --------------------------------------------------------------------------
+     Scroll-Reveal Animations & Filament Scroll Progress Bar
+  -------------------------------------------------------------------------- */
+  function initScrollAnimations() {
+    const bar = document.getElementById("scrollFilamentBar");
+    let ticking = false;
+    const updateProgress = () => {
+      if (bar) {
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const pct = Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100));
+        bar.style.width = pct.toFixed(2) + "%";
+      }
+      ticking = false;
+    };
+    window.addEventListener("scroll", () => {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(updateProgress);
+      }
+    }, { passive: true });
+    updateProgress();
+
+    const revealEls = document.querySelectorAll("[data-reveal]");
+    if ("IntersectionObserver" in window && revealEls.length) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("is-revealed");
+              io.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+      );
+      revealEls.forEach((el) => io.observe(el));
+    } else {
+      revealEls.forEach((el) => el.classList.add("is-revealed"));
+    }
+  }
+
+  /* --------------------------------------------------------------------------
      Init
   -------------------------------------------------------------------------- */
   applyStoreOverrides(loadJSON(STORAGE_ADMIN_OVERRIDE, null));
@@ -1952,5 +2014,6 @@
   renderCart();
   initCustomQuote();
   bindEvents();
+  initScrollAnimations();
   syncCloudOverrides();
 })();

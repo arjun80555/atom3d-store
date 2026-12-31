@@ -483,10 +483,11 @@
   function renderCategorySelects() {
     const filterSel = document.getElementById("admCatFilter");
     const modalSel = document.getElementById("pCategory");
+    const realCats = CATEGORIES.filter((c) => c !== "All" && c !== "For the Boys" && c !== "For the Girlies");
     filterSel.innerHTML = CATEGORIES.map(
       (c) => `<option value="${esc(c)}" ${c === state.prodCat ? "selected" : ""}>${c === "All" ? "All Categories" : esc(c)}</option>`
     ).join("");
-    modalSel.innerHTML = CATEGORIES.slice(1)
+    modalSel.innerHTML = realCats
       .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)
       .join("");
   }
@@ -498,7 +499,13 @@
     const rows = state.products
       .map((p, idx) => ({ p, idx }))
       .filter(({ p }) => {
-        if (state.prodCat !== "All" && p.category !== state.prodCat) return false;
+        if (state.prodCat === "For the Boys") {
+          if (!Array.isArray(p.audience) || !p.audience.includes("boys")) return false;
+        } else if (state.prodCat === "For the Girlies") {
+          if (!Array.isArray(p.audience) || !p.audience.includes("girlies")) return false;
+        } else if (state.prodCat !== "All" && p.category !== state.prodCat) {
+          return false;
+        }
         if (q && !`${p.name} ${p.category} ${p.material}`.toLowerCase().includes(q)) return false;
         return true;
       });
@@ -818,6 +825,8 @@
       document.getElementById("pColors").value = "Matte Black, Arctic White, Signal Orange";
       document.getElementById("pSizes").value = "Standard:0, Large:200";
       document.getElementById("pCustomizable").checked = false;
+      document.getElementById("pAudBoys").checked = false;
+      document.getElementById("pAudGirlies").checked = false;
     } else {
       const p = state.products[editIdx];
       title.textContent = `Edit: ${p.name}`;
@@ -833,6 +842,8 @@
       document.getElementById("pColors").value = (p.colors || []).map((c) => c.name).join(", ");
       document.getElementById("pSizes").value = (p.sizes || []).map((s) => `${s.label}:${s.priceDelta || 0}`).join(", ");
       document.getElementById("pCustomizable").checked = Boolean(p.customizable);
+      document.getElementById("pAudBoys").checked = Array.isArray(p.audience) && p.audience.includes("boys");
+      document.getElementById("pAudGirlies").checked = Array.isArray(p.audience) && p.audience.includes("girlies");
     }
     updateDiscountPreview();
     document.getElementById("prodModal").hidden = false;
@@ -1033,6 +1044,10 @@
         colors: colors.length ? colors : [{ name: "Matte Black", hex: "#1F1F1E" }],
         sizes: sizes.length ? sizes : [{ label: "Standard", priceDelta: 0 }],
         customizable: document.getElementById("pCustomizable").checked,
+        audience: [
+          ...(document.getElementById("pAudBoys").checked ? ["boys"] : []),
+          ...(document.getElementById("pAudGirlies").checked ? ["girlies"] : []),
+        ],
       };
 
       if (isEdit) state.products[Number(editRaw)] = prod;
