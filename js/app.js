@@ -247,13 +247,18 @@
   }
 
   function selectCategory(cat, scrollToShop = false) {
+    const prevCat = state.category;
     state.category = cat;
     renderCategoryNavs();
     renderCatalog();
     closeMobileMenu();
     closeSheet("catSheet");
+    applyVibeMode(cat, cat !== prevCat);
     if (scrollToShop) {
-      document.getElementById("shop").scrollIntoView({ behavior: "smooth", block: "start" });
+      const delay = (cat === "For the Boys" || cat === "For the Girlies") && cat !== prevCat ? 260 : 0;
+      setTimeout(() => {
+        document.getElementById("shop").scrollIntoView({ behavior: "smooth", block: "start" });
+      }, delay);
     }
   }
 
@@ -864,6 +869,7 @@
     state.fastOnly = false;
     state.sort = "featured";
     document.getElementById("globalSearch").value = "";
+    applyVibeMode("All", false);
     renderCategoryNavs();
     renderCatalog();
   }
@@ -1747,7 +1753,10 @@
       const clearChip = e.target.closest("[data-clear-filter]");
       if (clearChip) {
         const key = clearChip.getAttribute("data-clear-filter");
-        if (key === "category") state.category = "All";
+        if (key === "category") {
+          state.category = "All";
+          applyVibeMode("All", false);
+        }
         if (key === "priceRange") { state.priceRange = "all"; state.under500 = false; }
         if (key === "under500") state.under500 = false;
         if (key === "customOnly") state.customOnly = false;
@@ -1964,17 +1973,185 @@
   }
 
   /* --------------------------------------------------------------------------
-     Scroll-Reveal Animations & Filament Scroll Progress Bar
+     Vibe FX: Two-Car Drift Reveal + Tire Scroll Bar / Petal Reveal + Blossom Bar
+  -------------------------------------------------------------------------- */
+  let vibeFxTimer = null;
+
+  const TIRE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#141820" stroke="#00d4ff" stroke-width="2"/>
+      <circle cx="24" cy="24" r="18" fill="none" stroke="#2f384a" stroke-width="3" stroke-dasharray="5 3"/>
+      <circle cx="24" cy="24" r="13.5" fill="#232a38" stroke="#64748b" stroke-width="1.2"/>
+      <path d="M24 11L26.5 21H21.5Z M36 20L27 25.5L25.5 20.5Z M31.5 34.5L24.5 26.5L28.5 24Z M16.5 34.5L19.5 24L23.5 26.5Z M12 20L22.5 20.5L21 25.5Z" fill="#dbeafe"/>
+      <circle cx="24" cy="24" r="4.2" fill="#f97316" stroke="#0f172a" stroke-width="1.2"/>
+      <circle cx="24" cy="24" r="1.5" fill="#f8fafc"/>
+    </svg>`;
+
+  const BLOSSOM_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <defs>
+        <radialGradient id="petalGrad" cx="50%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#fff0f6"/>
+          <stop offset="60%" stop-color="#ff8fb8"/>
+          <stop offset="100%" stop-color="#ec4899"/>
+        </radialGradient>
+      </defs>
+      <g>
+        <ellipse cx="24" cy="12" rx="6.2" ry="10.2" fill="url(#petalGrad)"/>
+        <ellipse cx="24" cy="12" rx="6.2" ry="10.2" fill="url(#petalGrad)" transform="rotate(72 24 24)"/>
+        <ellipse cx="24" cy="12" rx="6.2" ry="10.2" fill="url(#petalGrad)" transform="rotate(144 24 24)"/>
+        <ellipse cx="24" cy="12" rx="6.2" ry="10.2" fill="url(#petalGrad)" transform="rotate(216 24 24)"/>
+        <ellipse cx="24" cy="12" rx="6.2" ry="10.2" fill="url(#petalGrad)" transform="rotate(288 24 24)"/>
+      </g>
+      <circle cx="24" cy="24" r="4.6" fill="#fde68a" stroke="#f59e0b" stroke-width="1"/>
+      <circle cx="24" cy="24" r="1.8" fill="#ffffff"/>
+    </svg>`;
+
+  function buildDriftCarSvg(accentHex, beamHex) {
+    return `
+      <svg viewBox="0 0 180 86" class="drift-car-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="beam-${accentHex.slice(1)}" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="${beamHex}" stop-opacity="0.72"/>
+            <stop offset="100%" stop-color="${beamHex}" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <!-- Headlight beams -->
+        <polygon points="154,18 180,6 180,34 154,28" fill="url(#beam-${accentHex.slice(1)})"/>
+        <polygon points="154,58 180,52 180,80 154,68" fill="url(#beam-${accentHex.slice(1)})"/>
+        <!-- Rear brake glow -->
+        <rect x="8" y="20" width="9" height="14" rx="3" fill="#ff2d55" opacity="0.9"/>
+        <rect x="8" y="52" width="9" height="14" rx="3" fill="#ff2d55" opacity="0.9"/>
+        <!-- Wheels -->
+        <rect x="28" y="9" width="28" height="11" rx="4" fill="#090c12" stroke="#475569" stroke-width="1.2"/>
+        <rect x="28" y="66" width="28" height="11" rx="4" fill="#090c12" stroke="#475569" stroke-width="1.2"/>
+        <rect x="112" y="9" width="28" height="11" rx="4" fill="#090c12" stroke="#475569" stroke-width="1.2"/>
+        <rect x="112" y="66" width="28" height="11" rx="4" fill="#090c12" stroke="#475569" stroke-width="1.2"/>
+        <!-- Body chassis -->
+        <path d="M16 24 C16 17 24 14 38 14 L128 14 C146 14 156 22 158 34 L158 52 C156 64 146 72 128 72 L38 72 C24 72 16 69 16 62 Z" fill="${accentHex}" stroke="#f8fafc" stroke-opacity="0.35" stroke-width="1.5"/>
+        <!-- Racing center stripe -->
+        <rect x="22" y="40" width="132" height="6" rx="2" fill="#0b0d12" opacity="0.5"/>
+        <!-- Windshield & rear glass -->
+        <path d="M98 20 L122 23 C126 30 126 56 122 63 L98 66 Z" fill="#0f172a" stroke="#e2e8f0" stroke-opacity="0.4"/>
+        <path d="M54 21 L40 24 L40 62 L54 65 Z" fill="#0f172a" stroke="#e2e8f0" stroke-opacity="0.28"/>
+        <!-- Roof -->
+        <rect x="56" y="23" width="40" height="40" rx="8" fill="#111827" opacity="0.72"/>
+        <!-- Spoiler -->
+        <rect x="13" y="16" width="7" height="54" rx="2.5" fill="#0b0d12" stroke="${beamHex}" stroke-width="1.2"/>
+      </svg>`;
+  }
+
+  function playVibeTransition(mode) {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const overlay = document.getElementById("vibeFxOverlay");
+    if (!overlay) return;
+
+    if (vibeFxTimer) clearTimeout(vibeFxTimer);
+    overlay.className = `vibe-fx-overlay mode-${mode}`;
+    overlay.hidden = false;
+
+    if (mode === "boys") {
+      const smokePuffs = Array.from({ length: 14 }, (_, i) => {
+        const side = i % 2 === 0 ? "left" : "right";
+        const y = 32 + (i % 7) * 6;
+        const delay = (i % 7) * 0.06;
+        return `<span class="smoke-puff smoke-${side}" style="top:${y}%;animation-delay:${delay}s"></span>`;
+      }).join("");
+
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left boys"></div>
+        <div class="vfx-curtain vfx-curtain-right boys"></div>
+        <div class="vfx-skid vfx-skid-top"></div>
+        <div class="vfx-skid vfx-skid-bot"></div>
+        ${smokePuffs}
+        <div class="drift-car drift-car-left">${buildDriftCarSvg("#0ea5e9", "#7eeeff")}</div>
+        <div class="drift-car drift-car-right">${buildDriftCarSvg("#f97316", "#fde68a")}</div>
+        <div class="vfx-badge boys">FOR THE BOYS</div>
+      `;
+    } else {
+      const petals = Array.from({ length: 22 }, (_, i) => {
+        const side = i % 2 === 0 ? -1 : 1;
+        const tx = side * (160 + (i * 37) % 380);
+        const ty = -180 + ((i * 61) % 360);
+        const rot = side * (120 + (i * 41) % 280);
+        const size = 11 + (i % 5) * 4;
+        const delay = (i % 8) * 0.045;
+        const isSpark = i % 4 === 0;
+        if (isSpark) {
+          return `<span class="vfx-sparkle" style="--tx:${tx}px;--ty:${ty}px;--size:${size + 6}px;animation-delay:${delay}s">✦</span>`;
+        }
+        return `<span class="vfx-petal" style="--tx:${tx}px;--ty:${ty}px;--rot:${rot}deg;--size:${size}px;animation-delay:${delay}s"></span>`;
+      }).join("");
+
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left girlies"></div>
+        <div class="vfx-curtain vfx-curtain-right girlies"></div>
+        <div class="vfx-ribbon vfx-ribbon-left"></div>
+        <div class="vfx-ribbon vfx-ribbon-right"></div>
+        <div class="vfx-bloom-center">${petals}</div>
+        <div class="vfx-badge girlies">FOR THE GIRLIES</div>
+      `;
+    }
+
+    // Trigger reflow to guarantee replay on consecutive clicks
+    void overlay.offsetWidth;
+    overlay.classList.add("is-playing");
+
+    vibeFxTimer = setTimeout(() => {
+      overlay.classList.remove("is-playing");
+      overlay.hidden = true;
+      overlay.innerHTML = "";
+    }, 1650);
+  }
+
+  function applyVibeMode(cat, triggerFx = false) {
+    const mode = cat === "For the Boys" ? "boys" : cat === "For the Girlies" ? "girlies" : "";
+    const sideProg = document.getElementById("vibeSideProgress");
+    const iconEl = document.getElementById("vspIcon");
+
+    if (mode) {
+      document.body.setAttribute("data-vibe", mode);
+      if (sideProg && iconEl) {
+        sideProg.hidden = false;
+        sideProg.className = `vibe-side-progress mode-${mode}`;
+        iconEl.innerHTML = mode === "boys" ? TIRE_SVG : BLOSSOM_SVG;
+      }
+      if (triggerFx) playVibeTransition(mode);
+    } else {
+      document.body.removeAttribute("data-vibe");
+      if (sideProg) sideProg.hidden = true;
+    }
+
+    window.dispatchEvent(new Event("scroll"));
+  }
+
+  /* --------------------------------------------------------------------------
+     Scroll-Reveal Animations, Filament Progress Bar & Rolling Tire / Blossom
   -------------------------------------------------------------------------- */
   function initScrollAnimations() {
     const bar = document.getElementById("scrollFilamentBar");
+    const vspFill = document.getElementById("vspFill");
+    const vspRunner = document.getElementById("vspRunner");
+    const vspIcon = document.getElementById("vspIcon");
+    const vspPct = document.getElementById("vspPct");
+
     let ticking = false;
     const updateProgress = () => {
-      if (bar) {
-        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        const pct = Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100));
-        bar.style.width = pct.toFixed(2) + "%";
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      const pct = ratio * 100;
+
+      if (bar) bar.style.width = pct.toFixed(2) + "%";
+
+      const mode = document.body.getAttribute("data-vibe");
+      if (mode && vspFill && vspRunner && vspIcon) {
+        vspFill.style.height = pct.toFixed(2) + "%";
+        vspRunner.style.top = pct.toFixed(2) + "%";
+        const spinDeg = mode === "boys" ? ratio * 900 : ratio * 540;
+        vspIcon.style.transform = `rotate(${spinDeg.toFixed(1)}deg)`;
+        if (vspPct) vspPct.textContent = `${Math.round(pct)}%`;
       }
+
       ticking = false;
     };
     window.addEventListener("scroll", () => {

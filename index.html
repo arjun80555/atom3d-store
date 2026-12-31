@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=atom3d-brand-1" />
+  <link rel="stylesheet" href="css/styles.css?v=atom3d-vibe-fx-1" />
 </head>
 <body>
   <!-- Top Announcement Strip -->
@@ -742,12 +742,26 @@
     </div>
   </div>
 
+  <!-- Vibe Transition Overlay (Two-Car Drift for Boys / Blooming Petals & Sparkles for Girlies) -->
+  <div class="vibe-fx-overlay" id="vibeFxOverlay" aria-hidden="true" hidden></div>
+
+  <!-- Side Rolling Scroll Progress Indicator (Tire for Boys / Twirling Blossom for Girlies) -->
+  <div class="vibe-side-progress" id="vibeSideProgress" aria-hidden="true" hidden>
+    <div class="vsp-track">
+      <div class="vsp-fill" id="vspFill"></div>
+    </div>
+    <div class="vsp-runner" id="vspRunner">
+      <span class="vsp-icon" id="vspIcon"></span>
+      <span class="vsp-pct" id="vspPct">0%</span>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="js/config.js?v=atom3d-brand-1"></script>
-  <script src="js/products.js?v=atom3d-brand-1"></script>
-  <script src="js/app.js?v=atom3d-brand-1"></script>
+  <script src="js/config.js?v=atom3d-vibe-fx-1"></script>
+  <script src="js/products.js?v=atom3d-vibe-fx-1"></script>
+  <script src="js/app.js?v=atom3d-vibe-fx-1"></script>
 </body>
 </html>
