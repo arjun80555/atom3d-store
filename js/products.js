@@ -422,6 +422,7 @@ window.CATEGORIES = [
   "Limited Time Deals",
   "Boyz' Picks",
   "Girls' Pick",
+  "BTS",
   "Desk & Tech",
   "Home Decor",
   "Miniatures & Toys",
@@ -453,6 +454,13 @@ window.CATEGORY_META = {
     short: "Girls' Pick",
     subtitle: "Aesthetic decor & cute gifts",
     image: "assets/prod-planter.jpg",
+  },
+  "BTS": {
+    short: "BTS",
+    subtitle: "Borahae & Bangtan picks 💜",
+    image: "assets/bts-logo.jpg",
+    theme: "bts",
+    productIds: ["lithophane-lamp", "custom-nameplate", "flexi-cat-keychains"],
   },
   "Desk & Tech": {
     short: "Desk & Tech",

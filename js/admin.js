@@ -125,6 +125,18 @@
     };
   }
 
+  function ensureBuiltInCategories() {
+    const defaultMeta = window.CATEGORY_META || {};
+    if (!state.categories.includes("BTS")) {
+      const girlIdx = state.categories.indexOf("Girls' Pick");
+      if (girlIdx !== -1) state.categories.splice(girlIdx + 1, 0, "BTS");
+      else state.categories.push("BTS");
+    }
+    if (!state.categoryMeta["BTS"] && defaultMeta["BTS"]) {
+      state.categoryMeta["BTS"] = deepClone(defaultMeta["BTS"]);
+    }
+  }
+
   function hydrateState(source) {
     state.products = Array.isArray(source?.products) ? deepClone(source.products) : deepClone(DEFAULT_PRODUCTS);
     state.coupons = source?.coupons ? deepClone(source.coupons) : deepClone(DEFAULT_CFG.coupons);
@@ -141,6 +153,7 @@
     state.categoryOrder = source?.categoryOrder && typeof source.categoryOrder === "object"
       ? deepClone(source.categoryOrder)
       : {};
+    ensureBuiltInCategories();
     loadOrders();
     renderAll();
   }
@@ -498,16 +511,38 @@
     document.getElementById("admStoreLabel").textContent = state.settings.businessName || "ATOM3D";
   }
 
+  function getProductCategories(p) {
+    if (!p) return [];
+    const set = new Set();
+    if (p.category && p.category !== "All") set.add(p.category);
+    if (Array.isArray(p.categories)) {
+      p.categories.forEach((c) => {
+        if (c && c !== "All") set.add(c);
+      });
+    }
+    if (Array.isArray(p.audience)) {
+      if (p.audience.includes("boys")) set.add("Boyz' Picks");
+      if (p.audience.includes("girlies")) set.add("Girls' Pick");
+    }
+    state.categories.forEach((cat) => {
+      if (cat === "All") return;
+      const meta = state.categoryMeta[cat];
+      if (meta && Array.isArray(meta.productIds) && meta.productIds.includes(p.id)) {
+        set.add(cat);
+      }
+    });
+    return Array.from(set).filter((c) => state.categories.includes(c));
+  }
+
   function matchesAdminCategory(p, cat) {
     if (cat === "All") return true;
-    if (cat === "Boyz' Picks") return Array.isArray(p.audience) && p.audience.includes("boys");
-    if (cat === "Girls' Pick") return Array.isArray(p.audience) && p.audience.includes("girlies");
+    if (p.category === cat) return true;
+    if (Array.isArray(p.categories) && p.categories.includes(cat)) return true;
+    if (cat === "Boyz' Picks" && Array.isArray(p.audience) && p.audience.includes("boys")) return true;
+    if (cat === "Girls' Pick" && Array.isArray(p.audience) && p.audience.includes("girlies")) return true;
     const meta = state.categoryMeta[cat];
-    if (meta && (meta.isDeal || Array.isArray(meta.productIds))) {
-      const ids = Array.isArray(meta.productIds) ? meta.productIds : [];
-      return ids.includes(p.id) || p.category === cat;
-    }
-    return p.category === cat;
+    if (meta && Array.isArray(meta.productIds) && meta.productIds.includes(p.id)) return true;
+    return false;
   }
 
   function getOrderedRowsForCategory(cat) {
@@ -560,17 +595,32 @@
     });
   }
 
+  function formatCatOptionLabel(cat) {
+    const meta = state.categoryMeta[cat] || {};
+    if (meta.isDeal) return `🔥 ${cat}`;
+    if (meta.theme === "bts" || cat.toLowerCase() === "bts") return `💜 ${cat}`;
+    return cat;
+  }
+
   function renderCategorySelects() {
     const filterSel = document.getElementById("admCatFilter");
     const modalSel = document.getElementById("pCategory");
-    const specialSkip = new Set(["All", "Boyz' Picks", "Girls' Pick"]);
-    const realCats = state.categories.filter((c) => !specialSkip.has(c) && !state.categoryMeta[c]?.isDeal);
+    const multiWrap = document.getElementById("pMultiCatsChecklist");
+    const allCats = state.categories.filter((c) => c !== "All");
+
     filterSel.innerHTML = state.categories.map(
-      (c) => `<option value="${esc(c)}" ${c === state.prodCat ? "selected" : ""}>${c === "All" ? "All Categories" : state.categoryMeta[c]?.isDeal ? `🔥 ${esc(c)}` : esc(c)}</option>`
+      (c) => `<option value="${esc(c)}" ${c === state.prodCat ? "selected" : ""}>${c === "All" ? "All Categories" : esc(formatCatOptionLabel(c))}</option>`
     ).join("");
-    modalSel.innerHTML = realCats
-      .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)
+    modalSel.innerHTML = allCats
+      .map((c) => `<option value="${esc(c)}">${esc(formatCatOptionLabel(c))}</option>`)
       .join("");
+    if (multiWrap) {
+      multiWrap.innerHTML = allCats
+        .map(
+          (c) => `<label class="cp-check"><input type="checkbox" name="pMultiCat" value="${esc(c)}" /><span>${esc(formatCatOptionLabel(c))}</span></label>`
+        )
+        .join("");
+    }
   }
 
   function renderProducts() {
@@ -600,6 +650,8 @@
         const effPrice = isInAnyDealCategory(p.id) && Number(p.dealPrice) > 0 ? Number(p.dealPrice) : Number(p.price);
         const disc = p.mrp > effPrice ? Math.round(((p.mrp - effPrice) / p.mrp) * 100) : 0;
         const inDeal = isInAnyDealCategory(p.id);
+        const prodCats = getProductCategories(p);
+        const catSummary = prodCats.length ? prodCats.join(" • ") : p.category;
         return `
           <div class="prod-row" data-pidx="${idx}" data-pid="${esc(p.id)}" ${canReorder ? 'draggable="true"' : ""}>
             <div class="reorder-col">
@@ -610,7 +662,7 @@
             <img src="${esc(p.image)}" alt="${esc(p.name)}" />
             <div class="pr-info">
               <strong>${esc(p.name)}${disc > 0 ? `<span class="disc-pill">-${disc}%</span>` : ""}${inDeal ? `<span class="deal-mini-pill">🔥 DEAL ${p.dealPrice ? rupee(p.dealPrice) : ""}</span>` : ""}</strong>
-              <span class="pr-meta">#${pos + 1} in ${esc(state.prodCat)} &bull; ${esc(p.category)} &bull; ${esc(p.material || "PLA")}</span>
+              <span class="pr-meta">#${pos + 1} in ${esc(state.prodCat)} &bull; ${esc(catSummary)} &bull; ${esc(p.material || "PLA")}</span>
             </div>
             <div class="pr-prices">
               <div>
@@ -680,7 +732,7 @@
               <div class="cm-left">
                 <img src="${esc(meta.image || "assets/prod-lamp.jpg")}" alt="${esc(cat)}" />
                 <div>
-                  <strong>${isDeal ? "🔥 " : ""}${esc(cat)}${isDeal ? `<span class="deal-mini-pill">ANIMATED FLAMES</span>` : ""}</strong>
+                  <strong>${isDeal ? "🔥 " : meta.theme === "bts" || cat.toLowerCase() === "bts" ? "💜 " : ""}${esc(cat)}${isDeal ? `<span class="deal-mini-pill">ANIMATED FLAMES</span>` : ""}${meta.theme === "bts" || cat.toLowerCase() === "bts" ? `<span class="disc-pill" style="background:rgba(168,85,247,0.2);color:#e9d5ff;border-color:rgba(168,85,247,0.45);">BORAHAE FX</span>` : ""}</strong>
                   <div class="pr-meta">${esc(meta.subtitle || "Category")} &bull; ${count} product${count === 1 ? "" : "s"}</div>
                 </div>
               </div>
@@ -963,13 +1015,26 @@
   /* --------------------------------------------------------------------------
      Add / Edit Product Modal
   -------------------------------------------------------------------------- */
+  function syncMultiCatChecks(selectedSet) {
+    document.querySelectorAll('input[name="pMultiCat"]').forEach((cb) => {
+      cb.checked = selectedSet.has(cb.value);
+    });
+  }
+
   function openProdModal(editIdx = null) {
+    renderCategorySelects();
     document.getElementById("pEditIdx").value = editIdx === null ? "" : String(editIdx);
     const title = document.getElementById("prodModalTitle");
+    const catSelect = document.getElementById("pCategory");
+    const allCats = state.categories.filter((c) => c !== "All");
+
     if (editIdx === null) {
       title.textContent = "Add New Product";
+      const defaultCat = state.prodCat !== "All" && allCats.includes(state.prodCat)
+        ? state.prodCat
+        : (allCats.find((c) => !state.categoryMeta[c]?.isDeal && c !== "Boyz' Picks" && c !== "Girls' Pick") || allCats[0] || "Desk & Tech");
       document.getElementById("pName").value = "";
-      document.getElementById("pCategory").value = CATEGORIES[1] || "Desk & Tech";
+      catSelect.value = defaultCat;
       document.getElementById("pPrice").value = 399;
       document.getElementById("pDealPrice").value = "";
       document.getElementById("pMrp").value = 599;
@@ -981,13 +1046,12 @@
       document.getElementById("pColors").value = "Matte Black, Arctic White, Signal Orange";
       document.getElementById("pSizes").value = "Standard:0, Large:200";
       document.getElementById("pCustomizable").checked = false;
-      document.getElementById("pAudBoys").checked = false;
-      document.getElementById("pAudGirlies").checked = false;
+      syncMultiCatChecks(new Set([defaultCat]));
     } else {
       const p = state.products[editIdx];
       title.textContent = `Edit: ${p.name}`;
       document.getElementById("pName").value = p.name;
-      document.getElementById("pCategory").value = p.category;
+      catSelect.value = allCats.includes(p.category) ? p.category : (allCats[0] || "");
       document.getElementById("pPrice").value = p.price;
       document.getElementById("pDealPrice").value = p.dealPrice || "";
       document.getElementById("pMrp").value = p.mrp || p.price;
@@ -999,8 +1063,7 @@
       document.getElementById("pColors").value = (p.colors || []).map((c) => c.name).join(", ");
       document.getElementById("pSizes").value = (p.sizes || []).map((s) => `${s.label}:${s.priceDelta || 0}`).join(", ");
       document.getElementById("pCustomizable").checked = Boolean(p.customizable);
-      document.getElementById("pAudBoys").checked = Array.isArray(p.audience) && p.audience.includes("boys");
-      document.getElementById("pAudGirlies").checked = Array.isArray(p.audience) && p.audience.includes("girlies");
+      syncMultiCatChecks(new Set(getProductCategories(p)));
     }
     updateDiscountPreview();
     document.getElementById("prodModal").hidden = false;
@@ -1155,6 +1218,14 @@
       }
     });
 
+    // Keep primary category auto-checked inside multi-category checklist
+    document.getElementById("pCategory").addEventListener("change", (e) => {
+      const val = e.target.value;
+      document.querySelectorAll('input[name="pMultiCat"]').forEach((cb) => {
+        if (cb.value === val) cb.checked = true;
+      });
+    });
+
     document.getElementById("prodForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const editRaw = document.getElementById("pEditIdx").value;
@@ -1162,6 +1233,10 @@
       const existing = isEdit ? state.products[Number(editRaw)] : null;
 
       const name = document.getElementById("pName").value.trim();
+      const primaryCategory = document.getElementById("pCategory").value;
+      const checkedCats = Array.from(document.querySelectorAll('input[name="pMultiCat"]:checked')).map((el) => el.value);
+      const selectedCats = Array.from(new Set([primaryCategory, ...checkedCats].filter((c) => c && c !== "All")));
+
       const price = Math.max(1, Number(document.getElementById("pPrice").value) || 1);
       const dealRaw = Number(document.getElementById("pDealPrice").value) || 0;
       const dealPrice = dealRaw > 0 && dealRaw < price ? dealRaw : undefined;
@@ -1187,11 +1262,16 @@
         ? existing.id
         : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Math.floor(100 + Math.random() * 900);
 
+      const audience = [];
+      if (selectedCats.includes("Boyz' Picks")) audience.push("boys");
+      if (selectedCats.includes("Girls' Pick")) audience.push("girlies");
+
       const prod = {
         ...(existing || { rating: 4.9, reviews: 12, inStock: true, specs: { Material: "PLA+", Origin: "Made in India" } }),
         id,
         name,
-        category: document.getElementById("pCategory").value,
+        category: primaryCategory,
+        categories: selectedCats,
         price,
         ...(dealPrice ? { dealPrice } : {}),
         mrp,
@@ -1204,11 +1284,22 @@
         colors: colors.length ? colors : [{ name: "Matte Black", hex: "#1F1F1E" }],
         sizes: sizes.length ? sizes : [{ label: "Standard", priceDelta: 0 }],
         customizable: document.getElementById("pCustomizable").checked,
-        audience: [
-          ...(document.getElementById("pAudBoys").checked ? ["boys"] : []),
-          ...(document.getElementById("pAudGirlies").checked ? ["girlies"] : []),
-        ],
+        audience,
       };
+      if (!dealPrice) delete prod.dealPrice;
+
+      // Keep categoryMeta[cat].productIds cleanly synced two-way
+      state.categories.forEach((cat) => {
+        if (cat === "All" || cat === "Boyz' Picks" || cat === "Girls' Pick") return;
+        const meta = state.categoryMeta[cat];
+        if (!meta) return;
+        const managesIds = Boolean(meta.isDeal || Array.isArray(meta.productIds));
+        if (!managesIds) return;
+        const idSet = new Set(Array.isArray(meta.productIds) ? meta.productIds : []);
+        if (selectedCats.includes(cat)) idSet.add(id);
+        else idSet.delete(id);
+        meta.productIds = Array.from(idSet);
+      });
 
       if (isEdit) state.products[Number(editRaw)] = prod;
       else state.products.unshift(prod);
@@ -1216,7 +1307,7 @@
       saveLocalOverride();
       renderAll();
       closeProdModal();
-      toast(isEdit ? `Updated "${name}"!` : `Added "${name}" to storefront!`);
+      toast(isEdit ? `Updated "${name}" (${selectedCats.length} categor${selectedCats.length === 1 ? "y" : "ies"})!` : `Added "${name}" to ${selectedCats.length} categor${selectedCats.length === 1 ? "y" : "ies"}!`);
     });
 
     // Inline price / MRP changes + edit/delete buttons
@@ -1255,8 +1346,21 @@
       const delBtn = e.target.closest("[data-del-prod]");
       if (delBtn) {
         const idx = Number(delBtn.getAttribute("data-del-prod"));
-        const name = state.products[idx]?.name || "product";
+        const prod = state.products[idx];
+        const name = prod?.name || "product";
         if (confirm(`Remove "${name}" from the storefront?`)) {
+          if (prod?.id) {
+            Object.values(state.categoryMeta).forEach((m) => {
+              if (m && Array.isArray(m.productIds)) {
+                m.productIds = m.productIds.filter((pid) => pid !== prod.id);
+              }
+            });
+            Object.keys(state.categoryOrder).forEach((c) => {
+              if (Array.isArray(state.categoryOrder[c])) {
+                state.categoryOrder[c] = state.categoryOrder[c].filter((pid) => pid !== prod.id);
+              }
+            });
+          }
           state.products.splice(idx, 1);
           saveLocalOverride();
           renderAll();
@@ -1386,6 +1490,13 @@
         if (e.target.checked) arr.add(prodId);
         else arr.delete(prodId);
         state.categoryMeta[pick].productIds = Array.from(arr);
+        const prodObj = state.products.find((item) => item.id === prodId);
+        if (prodObj) {
+          const catSet = new Set(Array.isArray(prodObj.categories) ? prodObj.categories : [prodObj.category].filter(Boolean));
+          if (e.target.checked) catSet.add(pick);
+          else if (prodObj.category !== pick) catSet.delete(pick);
+          prodObj.categories = Array.from(catSet);
+        }
         saveLocalOverride();
         renderCounts();
         renderProducts();

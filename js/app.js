@@ -223,14 +223,13 @@
 
   function matchesCategory(p, cat) {
     if (cat === "All") return true;
-    if (cat === "Boyz' Picks") return Array.isArray(p.audience) && p.audience.includes("boys");
-    if (cat === "Girls' Pick") return Array.isArray(p.audience) && p.audience.includes("girlies");
+    if (p.category === cat) return true;
+    if (Array.isArray(p.categories) && p.categories.includes(cat)) return true;
+    if (cat === "Boyz' Picks" && Array.isArray(p.audience) && p.audience.includes("boys")) return true;
+    if (cat === "Girls' Pick" && Array.isArray(p.audience) && p.audience.includes("girlies")) return true;
     const meta = CAT_META[cat];
-    if (meta && (meta.isDeal || Array.isArray(meta.productIds))) {
-      const ids = Array.isArray(meta.productIds) ? meta.productIds : [];
-      return ids.includes(p.id) || p.category === cat;
-    }
-    return p.category === cat;
+    if (meta && Array.isArray(meta.productIds) && meta.productIds.includes(p.id)) return true;
+    return false;
   }
 
   function sortByCategoryOrder(list, cat) {
@@ -260,21 +259,38 @@
 
     const boysCountEl = document.getElementById("vibeCountBoys");
     const girliesCountEl = document.getElementById("vibeCountGirlies");
+    const btsCountEl = document.getElementById("vibeCountBts");
     if (boysCountEl) boysCountEl.textContent = `(${getCategoryStats("Boyz' Picks").count})`;
     if (girliesCountEl) girliesCountEl.textContent = `(${getCategoryStats("Girls' Pick").count})`;
+    if (btsCountEl) btsCountEl.textContent = `(${getCategoryStats("BTS").count})`;
+
+    const getCatFlags = (cat) => {
+      const meta = CAT_META[cat] || {};
+      const isDeal = Boolean(meta.isDeal);
+      const isBts = meta.theme === "bts" || /\bbts\b|bangtan|borahae/i.test(cat);
+      const isGamer = /gamer|game|gaming|rgb/i.test(cat);
+      return { meta, isDeal, isBts, isGamer };
+    };
+
+    const getCatPrefix = (cat) => {
+      const { isDeal, isBts, isGamer } = getCatFlags(cat);
+      if (isDeal) return "🔥 ";
+      if (isBts) return "💜 ";
+      if (isGamer) return "🎮 ";
+      return "";
+    };
 
     const buildCatButton = (cat, cls) => {
-      const isDeal = Boolean(CAT_META[cat]?.isDeal);
-      const label = isDeal ? `🔥 ${esc(cat)}` : esc(cat);
-      return `<button type="button" class="${cls} ${isDeal ? "deal-tab" : ""} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">${label}</button>`;
+      const { isDeal, isBts, isGamer } = getCatFlags(cat);
+      const extraCls = isDeal ? "deal-tab" : isBts ? "bts-tab" : isGamer ? "gamer-tab" : "";
+      return `<button type="button" class="${cls} ${extraCls} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">${getCatPrefix(cat)}${esc(cat)}</button>`;
     };
 
     headerStrip.innerHTML = CATEGORIES.map((c) => buildCatButton(c, "cat-strip-btn")).join("");
     shopPills.innerHTML = CATEGORIES.map((c) => buildCatButton(c, "pill-btn")).join("");
     mobileCats.innerHTML = CATEGORIES.map((c) => {
       const st = getCategoryStats(c);
-      const isDeal = Boolean(CAT_META[c]?.isDeal);
-      return `<button type="button" class="mobile-nav-link mobile-cat-row ${state.category === c ? "active" : ""}" data-cat="${esc(c)}"><span>${isDeal ? "🔥 " : ""}${esc(c)}</span><span class="cat-count-pill">${st.count}</span></button>`;
+      return `<button type="button" class="mobile-nav-link mobile-cat-row ${state.category === c ? "active" : ""}" data-cat="${esc(c)}"><span>${getCatPrefix(c)}${esc(c)}</span><span class="cat-count-pill">${st.count}</span></button>`;
     }).join("");
     footerCats.innerHTML = CATEGORIES.slice(1)
       .map((c) => `<li><a href="#shop" data-cat="${esc(c)}">${esc(c)}</a></li>`)
@@ -282,15 +298,15 @@
 
     if (visualRail) {
       visualRail.innerHTML = CATEGORIES.map((cat) => {
-        const meta = CAT_META[cat] || { short: cat, subtitle: "", image: "assets/prod-lamp.jpg" };
+        const { meta, isDeal, isBts, isGamer } = getCatFlags(cat);
         const st = getCategoryStats(cat);
-        const isDeal = Boolean(meta.isDeal);
+        const extraCls = isDeal ? "deal-card-tab" : isBts ? "bts-card-tab" : isGamer ? "gamer-card-tab" : "";
         return `
-          <button type="button" class="cat-vcard ${isDeal ? "deal-card-tab" : ""} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}" role="listitem">
-            <span class="cat-vcard-img">
-              <img src="${esc(meta.image)}" alt="${esc(cat)}" loading="lazy" />
+          <button type="button" class="cat-vcard ${extraCls} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}" role="listitem">
+            <span class="cat-vcard-img ${isBts ? "is-logo-contain" : ""}">
+              <img src="${esc(meta.image || "assets/prod-lamp.jpg")}" alt="${esc(cat)}" loading="lazy" />
             </span>
-            <strong class="cat-vcard-title">${isDeal ? "🔥 " : ""}${esc(meta.short || cat)}</strong>
+            <strong class="cat-vcard-title">${getCatPrefix(cat)}${esc(meta.short || cat)}</strong>
             <span class="cat-vcard-meta">${st.count} item${st.count === 1 ? "" : "s"}</span>
           </button>`;
       }).join("");
@@ -298,14 +314,13 @@
 
     if (sheetCatGrid) {
       sheetCatGrid.innerHTML = CATEGORIES.map((cat) => {
-        const meta = CAT_META[cat] || { short: cat, subtitle: "", image: "assets/prod-lamp.jpg" };
+        const { meta, isBts } = getCatFlags(cat);
         const st = getCategoryStats(cat);
-        const isDeal = Boolean(meta.isDeal);
         return `
-          <button type="button" class="sheet-cat-card ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">
-            <img src="${esc(meta.image)}" alt="${esc(cat)}" />
+          <button type="button" class="sheet-cat-card ${isBts ? "bts-card-tab" : ""} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">
+            <img src="${esc(meta.image || "assets/prod-lamp.jpg")}" alt="${esc(cat)}" class="${isBts ? "is-logo-contain" : ""}" />
             <div class="sheet-cat-info">
-              <strong>${isDeal ? "🔥 " : ""}${esc(meta.short || cat)}</strong>
+              <strong>${getCatPrefix(cat)}${esc(meta.short || cat)}</strong>
               <span>${esc(meta.subtitle || "")}</span>
               <small>${st.count} item${st.count === 1 ? "" : "s"} • From ${rupee(st.minPrice)}</small>
             </div>
@@ -323,9 +338,9 @@
     renderCatalog();
     closeMobileMenu();
     closeSheet("catSheet");
-    applyVibeMode(cat, cat !== prevCat);
+    applyVibeMode(cat, cat !== prevCat && cat !== "All");
     if (scrollToShop) {
-      const delay = (cat === "Boyz' Picks" || cat === "Girls' Pick") && cat !== prevCat ? 260 : 0;
+      const delay = cat !== "All" && cat !== prevCat ? 240 : 0;
       setTimeout(() => {
         document.getElementById("shop").scrollIntoView({ behavior: "smooth", block: "start" });
       }, delay);
@@ -2080,12 +2095,32 @@
     PRODUCTS.filter((p) => Array.isArray(p.audience)).map((p) => [p.id, p.audience])
   );
 
+  const DEFAULT_BTS_META = {
+    short: "BTS",
+    subtitle: "Borahae & Bangtan picks 💜",
+    image: "assets/bts-logo.jpg",
+    theme: "bts",
+    productIds: ["lithophane-lamp", "custom-nameplate", "flexi-cat-keychains"],
+  };
+
+  function ensureBuiltInStoreCategories() {
+    if (!CATEGORIES.includes("BTS")) {
+      const girlIdx = CATEGORIES.indexOf("Girls' Pick");
+      if (girlIdx !== -1) CATEGORIES.splice(girlIdx + 1, 0, "BTS");
+      else CATEGORIES.push("BTS");
+    }
+    if (!CAT_META["BTS"]) {
+      CAT_META["BTS"] = { ...DEFAULT_BTS_META };
+    }
+  }
+
   function applyStoreOverrides(data) {
     if (!data || typeof data !== "object") return;
     if (Array.isArray(data.products) && data.products.length > 0) {
       const merged = data.products.map((p) => ({
         ...p,
         audience: Array.isArray(p.audience) ? p.audience : DEFAULT_AUDIENCE_BY_ID[p.id] || [],
+        categories: Array.isArray(p.categories) ? p.categories : p.category ? [p.category] : [],
       }));
       PRODUCTS.splice(0, PRODUCTS.length, ...merged);
     }
@@ -2108,6 +2143,7 @@
     if (data.orderTracking && typeof data.orderTracking === "object") {
       state.cloudTracking = { ...state.cloudTracking, ...data.orderTracking };
     }
+    ensureBuiltInStoreCategories();
   }
 
   async function syncCloudOverrides() {
@@ -2196,7 +2232,140 @@
       </svg>`;
   }
 
-  function playVibeTransition(mode) {
+  const BTS_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <defs>
+        <linearGradient id="btsSideGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#c084fc"/>
+          <stop offset="55%" stop-color="#9333ea"/>
+          <stop offset="100%" stop-color="#6b21a8"/>
+        </linearGradient>
+      </defs>
+      <circle cx="24" cy="24" r="22" fill="#1b0f2e" stroke="#c084fc" stroke-width="2"/>
+      <path d="M12 12 L22.2 16.2 L22.2 33.8 L12 36.6 Z" fill="url(#btsSideGrad)"/>
+      <path d="M36 12 L25.8 16.2 L25.8 33.8 L36 36.6 Z" fill="url(#btsSideGrad)"/>
+      <circle cx="24" cy="24" r="2.2" fill="#f5d0fe"/>
+    </svg>`;
+
+  const DEAL_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#1f100b" stroke="#fb923c" stroke-width="2"/>
+      <path d="M24 9 C26 15 32 19 34 26 C35 32 30.5 38 24 38 C17.5 38 13 32 14 26 C15 21 18.5 17 20.8 14.5 C20.4 17.5 21.6 19.6 22.8 20.4 C22 15.8 22.8 12.2 24 9 Z" fill="#f97316"/>
+      <path d="M24 22 C26 24.8 28.5 26.8 28.5 30.4 C28.5 33.2 26.6 35.5 24 35.5 C21.4 35.5 19.5 33.2 19.5 30.4 C19.5 27.6 21.8 24.8 24 22 Z" fill="#fef08a"/>
+    </svg>`;
+
+  const GAMER_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#0d1021" stroke="#22d3ee" stroke-width="2"/>
+      <polygon points="24,10 38,24 24,38 10,24" fill="#1e1b4b" stroke="#e879f9" stroke-width="2"/>
+      <path d="M24 16 V32 M16 24 H32" stroke="#22d3ee" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="24" cy="24" r="3" fill="#f0abfc"/>
+    </svg>`;
+
+  const TECH_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#0b1520" stroke="#38bdf8" stroke-width="2"/>
+      <polygon points="24,10 36,17 36,31 24,38 12,31 12,17" fill="none" stroke="#38bdf8" stroke-width="2.4"/>
+      <circle cx="24" cy="24" r="5" fill="#7dd3fc"/>
+    </svg>`;
+
+  const DECOR_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#1e1610" stroke="#fbbf24" stroke-width="2"/>
+      <circle cx="24" cy="24" r="7.5" fill="#fbbf24"/>
+      <path d="M24 10 V14 M24 34 V38 M10 24 H14 M34 24 H38 M14 14 L17 17 M31 31 L34 34 M34 14 L31 17 M17 31 L14 34" stroke="#fde68a" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>`;
+
+  const TOYS_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#121826" stroke="#34d399" stroke-width="2"/>
+      <polygon points="24,11 36,18 24,25 12,18" fill="#6ee7b7"/>
+      <polygon points="12,18 24,25 24,37 12,30" fill="#10b981"/>
+      <polygon points="36,18 24,25 24,37 36,30" fill="#059669"/>
+    </svg>`;
+
+  const ORG_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#101a18" stroke="#2dd4bf" stroke-width="2"/>
+      <polygon points="24,11 35,17.5 35,30.5 24,37 13,30.5 13,17.5" fill="#14b8a6" fill-opacity="0.28" stroke="#5eead4" stroke-width="2"/>
+      <polygon points="24,17 30,20.5 30,27.5 24,31 18,27.5 18,20.5" fill="#2dd4bf"/>
+    </svg>`;
+
+  const GIFTS_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#1e1318" stroke="#fb7185" stroke-width="2"/>
+      <polygon points="24,10 27.8,19.4 38,20.2 30.2,26.8 32.6,36.8 24,31.4 15.4,36.8 17.8,26.8 10,20.2 20.2,19.4" fill="#fbbf24"/>
+    </svg>`;
+
+  const MOUNTS_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#16181d" stroke="#f97316" stroke-width="2"/>
+      <path d="M21 9H27L28 14L32.5 16L37 13L40 18L36 22L36 26L40 30L37 35L32.5 32L28 34L27 39H21L20 34L15.5 32L11 35L8 30L12 26V22L8 18L11 13L15.5 16L20 14Z" fill="#94a3b8"/>
+      <circle cx="24" cy="24" r="6" fill="#16181d" stroke="#f97316" stroke-width="2.5"/>
+    </svg>`;
+
+  const PRISM_SIDE_SVG = `
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      <defs>
+        <linearGradient id="prismSideGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f472b6"/>
+          <stop offset="50%" stop-color="#a855f7"/>
+          <stop offset="100%" stop-color="#38bdf8"/>
+        </linearGradient>
+      </defs>
+      <circle cx="24" cy="24" r="22" fill="#131420" stroke="url(#prismSideGrad)" stroke-width="2"/>
+      <polygon points="24,11 35,24 24,37 13,24" fill="url(#prismSideGrad)"/>
+    </svg>`;
+
+  const SIDE_ICON_MAP = {
+    boys: TIRE_SVG,
+    girlies: BLOSSOM_SVG,
+    bts: BTS_SIDE_SVG,
+    deals: DEAL_SIDE_SVG,
+    gamer: GAMER_SIDE_SVG,
+    tech: TECH_SIDE_SVG,
+    decor: DECOR_SIDE_SVG,
+    toys: TOYS_SIDE_SVG,
+    organizers: ORG_SIDE_SVG,
+    gifts: GIFTS_SIDE_SVG,
+    mounts: MOUNTS_SIDE_SVG,
+    "default-fx": PRISM_SIDE_SVG,
+  };
+
+  function getCategoryVibeMode(cat) {
+    if (!cat || cat === "All") return "";
+    if (cat === "Boyz' Picks") return "boys";
+    if (cat === "Girls' Pick") return "girlies";
+    const meta = CAT_META[cat] || {};
+    if (meta.theme === "bts" || /\bbts\b|bangtan|borahae/i.test(cat)) return "bts";
+    if (meta.isDeal || /deal|sale|hot|flash|offer/i.test(cat)) return "deals";
+    if (/gamer|game|gaming|rgb|esport|play/i.test(cat)) return "gamer";
+    if (/desk|tech|gadget|stand|cable/i.test(cat)) return "tech";
+    if (/decor|home|lamp|planter|vase|art/i.test(cat)) return "decor";
+    if (/mini|toy|dragon|flexi|figure|collect/i.test(cat)) return "toys";
+    if (/organ|wall|grid|holder|storage/i.test(cat)) return "organizers";
+    if (/keychain|gift|custom|litho|name|photo/i.test(cat)) return "gifts";
+    if (/spare|mount|part|bracket|camera|bike/i.test(cat)) return "mounts";
+    return "default-fx";
+  }
+
+  function buildBurstParticles(count, cls, symbol = "", colors = null) {
+    return Array.from({ length: count }, (_, i) => {
+      const side = i % 2 === 0 ? -1 : 1;
+      const tx = side * (120 + ((i * 43) % 360));
+      const ty = -200 + ((i * 67) % 400);
+      const rot = side * (90 + ((i * 39) % 260));
+      const size = 12 + (i % 5) * 4;
+      const delay = ((i % 7) * 0.045).toFixed(3);
+      const colStyle = colors ? `color:${colors[i % colors.length]};background:${colors[i % colors.length]};` : "";
+      if (symbol) {
+        return `<span class="${cls}" style="--tx:${tx}px;--ty:${ty}px;--rot:${rot}deg;--size:${size + 6}px;${colors ? `color:${colors[i % colors.length]};` : ""}animation-delay:${delay}s">${symbol}</span>`;
+      }
+      return `<span class="${cls}" style="--tx:${tx}px;--ty:${ty}px;--rot:${rot}deg;--size:${size}px;${colStyle}animation-delay:${delay}s"></span>`;
+    }).join("");
+  }
+
+  function playVibeTransition(mode, catLabel = "") {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const overlay = document.getElementById("vibeFxOverlay");
     if (!overlay) return;
@@ -2204,6 +2373,8 @@
     if (vibeFxTimer) clearTimeout(vibeFxTimer);
     overlay.className = `vibe-fx-overlay mode-${mode}`;
     overlay.hidden = false;
+
+    const label = esc((catLabel || mode).toUpperCase());
 
     if (mode === "boys") {
       const smokePuffs = Array.from({ length: 14 }, (_, i) => {
@@ -2223,7 +2394,7 @@
         <div class="drift-car drift-car-right">${buildDriftCarSvg("#f97316", "#fde68a")}</div>
         <div class="vfx-badge boys">BOYZ' PICKS</div>
       `;
-    } else {
+    } else if (mode === "girlies") {
       const petals = Array.from({ length: 22 }, (_, i) => {
         const side = i % 2 === 0 ? -1 : 1;
         const tx = side * (160 + (i * 37) % 380);
@@ -2231,8 +2402,7 @@
         const rot = side * (120 + (i * 41) % 280);
         const size = 11 + (i % 5) * 4;
         const delay = (i % 8) * 0.045;
-        const isSpark = i % 4 === 0;
-        if (isSpark) {
+        if (i % 4 === 0) {
           return `<span class="vfx-sparkle" style="--tx:${tx}px;--ty:${ty}px;--size:${size + 6}px;animation-delay:${delay}s">✦</span>`;
         }
         return `<span class="vfx-petal" style="--tx:${tx}px;--ty:${ty}px;--rot:${rot}deg;--size:${size}px;animation-delay:${delay}s"></span>`;
@@ -2246,21 +2416,132 @@
         <div class="vfx-bloom-center">${petals}</div>
         <div class="vfx-badge girlies">GIRLS' PICK</div>
       `;
+    } else if (mode === "bts") {
+      // Iconic BTS split-shield doors inspired by the user's uploaded BTS logo!
+      const heartsAndSparks = Array.from({ length: 24 }, (_, i) => {
+        const side = i % 2 === 0 ? -1 : 1;
+        const tx = side * (110 + ((i * 41) % 360));
+        const ty = -210 + ((i * 59) % 410);
+        const size = 16 + (i % 4) * 6;
+        const delay = ((i % 7) * 0.05).toFixed(3);
+        const isHeart = i % 2 === 0;
+        const ch = isHeart ? "💜" : "✦";
+        const cls = isHeart ? "vfx-bts-heart" : "vfx-bts-spark";
+        return `<span class="${cls}" style="--tx:${tx}px;--ty:${ty}px;--size:${size}px;animation-delay:${delay}s">${ch}</span>`;
+      }).join("");
+
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left bts"></div>
+        <div class="vfx-curtain vfx-curtain-right bts"></div>
+        <div class="bts-shield-stage">
+          <div class="bts-shield-door bts-door-left"></div>
+          <div class="bts-shield-door bts-door-right"></div>
+          <div class="bts-center-emblem">
+            <div class="bts-logo-frame">
+              <img src="assets/bts-logo.jpg" alt="BTS Borahae Logo" />
+            </div>
+            <span class="bts-emblem-label">BTS &bull; BORAHAE 💜</span>
+          </div>
+        </div>
+        <div class="vfx-bloom-center">${heartsAndSparks}</div>
+      `;
+    } else if (mode === "deals") {
+      const embers = Array.from({ length: 24 }, (_, i) => {
+        const left = 4 + ((i * 4) % 92);
+        const delay = ((i % 8) * 0.06).toFixed(2);
+        return `<span class="vfx-fire-ember" style="left:${left}%;animation-delay:${delay}s"></span>`;
+      }).join("");
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left deals"></div>
+        <div class="vfx-curtain vfx-curtain-right deals"></div>
+        <div class="vfx-fire-wave"></div>
+        ${embers}
+        <div class="vfx-badge deals">${flameSvg("lg")} <span>${label}</span></div>
+      `;
+    } else if (mode === "gamer") {
+      const sparks = buildBurstParticles(18, "vfx-gamer-spark", "◆", ["#22d3ee", "#e879f9", "#a3e635"]);
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left gamer"></div>
+        <div class="vfx-curtain vfx-curtain-right gamer"></div>
+        <div class="vfx-scanlines"></div>
+        <div class="vfx-reticle"></div>
+        <div class="vfx-bloom-center">${sparks}</div>
+        <div class="vfx-badge gamer">🎮 ${label}</div>
+      `;
+    } else if (mode === "tech") {
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left tech"></div>
+        <div class="vfx-curtain vfx-curtain-right tech"></div>
+        <div class="vfx-blueprint-grid"></div>
+        <div class="vfx-laser-line"></div>
+        <div class="vfx-badge tech">⚡ ${label}</div>
+      `;
+    } else if (mode === "decor") {
+      const rays = buildBurstParticles(14, "vfx-sparkle", "✦", ["#fde68a", "#fbbf24"]);
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left decor"></div>
+        <div class="vfx-curtain vfx-curtain-right decor"></div>
+        <div class="vfx-sun-arch"></div>
+        <div class="vfx-bloom-center">${rays}</div>
+        <div class="vfx-badge decor">✨ ${label}</div>
+      `;
+    } else if (mode === "toys") {
+      const shards = buildBurstParticles(20, "vfx-toy-shard", "", ["#34d399", "#fbbf24", "#fb7185", "#38bdf8", "#a78bfa"]);
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left toys"></div>
+        <div class="vfx-curtain vfx-curtain-right toys"></div>
+        <div class="vfx-bloom-center">${shards}</div>
+        <div class="vfx-badge toys">🐉 ${label}</div>
+      `;
+    } else if (mode === "organizers") {
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left organizers"></div>
+        <div class="vfx-curtain vfx-curtain-right organizers"></div>
+        <div class="vfx-hex-mesh"></div>
+        <div class="vfx-badge organizers">⬡ ${label}</div>
+      `;
+    } else if (mode === "gifts") {
+      const stars = buildBurstParticles(18, "vfx-sparkle", "✦", ["#fde68a", "#fda4af", "#fff"]);
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left gifts"></div>
+        <div class="vfx-curtain vfx-curtain-right gifts"></div>
+        <div class="vfx-ribbon vfx-ribbon-left gold"></div>
+        <div class="vfx-ribbon vfx-ribbon-right gold"></div>
+        <div class="vfx-bloom-center">${stars}</div>
+        <div class="vfx-badge gifts">🎁 ${label}</div>
+      `;
+    } else if (mode === "mounts") {
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left mounts"></div>
+        <div class="vfx-curtain vfx-curtain-right mounts"></div>
+        <div class="vfx-mech-ring"></div>
+        <div class="vfx-badge mounts">⚙ ${label}</div>
+      `;
+    } else {
+      const stars = buildBurstParticles(14, "vfx-sparkle", "✦", ["#38bdf8", "#a855f7", "#f472b6"]);
+      overlay.innerHTML = `
+        <div class="vfx-curtain vfx-curtain-left default-fx"></div>
+        <div class="vfx-curtain vfx-curtain-right default-fx"></div>
+        <div class="vfx-laser-line prism"></div>
+        <div class="vfx-bloom-center">${stars}</div>
+        <div class="vfx-badge default-fx">${label}</div>
+      `;
     }
 
     // Trigger reflow to guarantee replay on consecutive clicks
     void overlay.offsetWidth;
     overlay.classList.add("is-playing");
 
+    const dur = mode === "bts" ? 1850 : 1550;
     vibeFxTimer = setTimeout(() => {
       overlay.classList.remove("is-playing");
       overlay.hidden = true;
       overlay.innerHTML = "";
-    }, 1650);
+    }, dur);
   }
 
   function applyVibeMode(cat, triggerFx = false) {
-    const mode = cat === "Boyz' Picks" ? "boys" : cat === "Girls' Pick" ? "girlies" : "";
+    const mode = getCategoryVibeMode(cat);
     const sideProg = document.getElementById("vibeSideProgress");
     const iconEl = document.getElementById("vspIcon");
 
@@ -2269,9 +2550,9 @@
       if (sideProg && iconEl) {
         sideProg.hidden = false;
         sideProg.className = `vibe-side-progress mode-${mode}`;
-        iconEl.innerHTML = mode === "boys" ? TIRE_SVG : BLOSSOM_SVG;
+        iconEl.innerHTML = SIDE_ICON_MAP[mode] || PRISM_SIDE_SVG;
       }
-      if (triggerFx) playVibeTransition(mode);
+      if (triggerFx) playVibeTransition(mode, cat);
     } else {
       document.body.removeAttribute("data-vibe");
       if (sideProg) sideProg.hidden = true;
@@ -2302,8 +2583,14 @@
       if (mode && vspFill && vspRunner && vspIcon) {
         vspFill.style.height = pct.toFixed(2) + "%";
         vspRunner.style.top = pct.toFixed(2) + "%";
-        const spinDeg = mode === "boys" ? ratio * 900 : ratio * 540;
-        vspIcon.style.transform = `rotate(${spinDeg.toFixed(1)}deg)`;
+        if (mode === "bts" || mode === "deals") {
+          const sway = Math.sin(ratio * Math.PI * 6) * 10;
+          const pulse = 1 + Math.sin(ratio * Math.PI * 8) * 0.08;
+          vspIcon.style.transform = `rotate(${sway.toFixed(1)}deg) scale(${pulse.toFixed(2)})`;
+        } else {
+          const spinDeg = mode === "boys" ? ratio * 900 : mode === "tech" || mode === "mounts" ? ratio * 720 : ratio * 540;
+          vspIcon.style.transform = `rotate(${spinDeg.toFixed(1)}deg)`;
+        }
         if (vspPct) vspPct.textContent = `${Math.round(pct)}%`;
       }
 

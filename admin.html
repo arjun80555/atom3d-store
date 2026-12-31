@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/admin.css?v=atom3d-deals-1" />
+  <link rel="stylesheet" href="css/admin.css?v=atom3d-bts-1" />
 </head>
 <body>
   <!-- Password Lock Screen (Server-verified on Netlify; blocks unauthorized visitors from viewing admin controls) -->
@@ -463,7 +463,7 @@
             <input type="text" id="pName" class="input" required placeholder="e.g., Spiral Vase Lamp" />
           </div>
           <div class="field">
-            <label for="pCategory">Category *</label>
+            <label for="pCategory">Primary Category *</label>
             <select id="pCategory" class="input"></select>
           </div>
         </div>
@@ -533,17 +533,9 @@
         </label>
 
         <div class="field">
-          <label>Vibe / Audience Collections (shows inside these tabs too)</label>
-          <div class="row-gap" style="flex-wrap:wrap;">
-            <label class="check-line" style="margin:0;">
-              <input type="checkbox" id="pAudBoys" value="boys" />
-              <span>Boyz' Picks</span>
-            </label>
-            <label class="check-line" style="margin:0;">
-              <input type="checkbox" id="pAudGirlies" value="girlies" />
-              <span>Girls' Pick</span>
-            </label>
-          </div>
+          <label>Show This Product In Categories (select one or multiple!)</label>
+          <div class="coupon-prod-grid" id="pMultiCatsChecklist"></div>
+          <small class="hint">Check any combination — e.g. <strong>Boyz' Picks</strong>, <strong>Girls' Pick</strong>, <strong>BTS</strong>, <strong>Gamerz' Pick</strong>, <strong>Limited Time Deals</strong>, etc.</small>
         </div>
 
         <div class="modal-foot">
@@ -558,8 +550,8 @@
 
   <div class="toast-wrap" id="admToastWrap" aria-live="polite"></div>
 
-  <script src="js/config.js?v=atom3d-deals-1"></script>
-  <script src="js/products.js?v=atom3d-deals-1"></script>
-  <script src="js/admin.js?v=atom3d-deals-1"></script>
+  <script src="js/config.js?v=atom3d-bts-1"></script>
+  <script src="js/products.js?v=atom3d-bts-1"></script>
+  <script src="js/admin.js?v=atom3d-bts-1"></script>
 </body>
 </html>
