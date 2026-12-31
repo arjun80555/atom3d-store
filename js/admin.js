@@ -483,7 +483,7 @@
   function renderCategorySelects() {
     const filterSel = document.getElementById("admCatFilter");
     const modalSel = document.getElementById("pCategory");
-    const realCats = CATEGORIES.filter((c) => c !== "All" && c !== "For the Boys" && c !== "For the Girlies");
+    const realCats = CATEGORIES.filter((c) => c !== "All" && c !== "Boyz' Picks" && c !== "Girls' Pick");
     filterSel.innerHTML = CATEGORIES.map(
       (c) => `<option value="${esc(c)}" ${c === state.prodCat ? "selected" : ""}>${c === "All" ? "All Categories" : esc(c)}</option>`
     ).join("");
@@ -499,9 +499,9 @@
     const rows = state.products
       .map((p, idx) => ({ p, idx }))
       .filter(({ p }) => {
-        if (state.prodCat === "For the Boys") {
+        if (state.prodCat === "Boyz' Picks") {
           if (!Array.isArray(p.audience) || !p.audience.includes("boys")) return false;
-        } else if (state.prodCat === "For the Girlies") {
+        } else if (state.prodCat === "Girls' Pick") {
           if (!Array.isArray(p.audience) || !p.audience.includes("girlies")) return false;
         } else if (state.prodCat !== "All" && p.category !== state.prodCat) {
           return false;

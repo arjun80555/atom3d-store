@@ -176,8 +176,8 @@
   -------------------------------------------------------------------------- */
   function matchesCategory(p, cat) {
     if (cat === "All") return true;
-    if (cat === "For the Boys") return Array.isArray(p.audience) && p.audience.includes("boys");
-    if (cat === "For the Girlies") return Array.isArray(p.audience) && p.audience.includes("girlies");
+    if (cat === "Boyz' Picks") return Array.isArray(p.audience) && p.audience.includes("boys");
+    if (cat === "Girls' Pick") return Array.isArray(p.audience) && p.audience.includes("girlies");
     return p.category === cat;
   }
 
@@ -198,8 +198,8 @@
     // Keep Vibe card live counts synced
     const boysCountEl = document.getElementById("vibeCountBoys");
     const girliesCountEl = document.getElementById("vibeCountGirlies");
-    if (boysCountEl) boysCountEl.textContent = `(${getCategoryStats("For the Boys").count})`;
-    if (girliesCountEl) girliesCountEl.textContent = `(${getCategoryStats("For the Girlies").count})`;
+    if (boysCountEl) boysCountEl.textContent = `(${getCategoryStats("Boyz' Picks").count})`;
+    if (girliesCountEl) girliesCountEl.textContent = `(${getCategoryStats("Girls' Pick").count})`;
 
     const buildCatButton = (cat, cls) =>
       `<button type="button" class="${cls} ${state.category === cat ? "active" : ""}" data-cat="${esc(cat)}">${esc(cat)}</button>`;
@@ -255,7 +255,7 @@
     closeSheet("catSheet");
     applyVibeMode(cat, cat !== prevCat);
     if (scrollToShop) {
-      const delay = (cat === "For the Boys" || cat === "For the Girlies") && cat !== prevCat ? 260 : 0;
+      const delay = (cat === "Boyz' Picks" || cat === "Girls' Pick") && cat !== prevCat ? 260 : 0;
       setTimeout(() => {
         document.getElementById("shop").scrollIntoView({ behavior: "smooth", block: "start" });
       }, delay);
@@ -1457,22 +1457,21 @@
 
     const recalc = () => {
       const mat = CFG.customPrint.materials.find((m) => m.id === matSel.value) || CFG.customPrint.materials[0];
-      const qual = CFG.customPrint.qualities.find((q) => q.id === qualSel.value) || CFG.customPrint.qualities[1];
-      const weight = Number(document.getElementById("qWeight").value) || 65;
+      const weight = Math.max(1, Math.min(5000, Number(document.getElementById("qWeight").value) || 50));
       const qty = Math.max(1, Math.min(100, Number(document.getElementById("qQty").value) || 1));
       const infill = Number(document.getElementById("qInfill").value) || 20;
       document.getElementById("qInfillLabel").textContent = `${infill}%`;
 
-      const infillFactor = 0.8 + (infill / 100) * 0.65;
-      const unitEst = CFG.customPrint.baseSetupFee + weight * CFG.customPrint.ratePerGramBase * mat.multiplier * qual.multiplier * infillFactor;
-      const bulkDiscount = qty >= 10 ? 0.85 : qty >= 5 ? 0.92 : 1.0;
-      const total = Math.round((unitEst * qty * bulkDiscount) / 10) * 10;
+      // Exact per-gram pricing: PLA Pro+ = ₹5/g, ABS = ₹8/g
+      const rate = Number(mat.ratePerGram) || CFG.customPrint.ratePerGramBase || 5;
+      const unitEst = Math.round(weight * rate);
+      const total = unitEst * qty;
 
       document.getElementById("qEstimatePrice").textContent = rupee(total);
       document.getElementById("qEstimateRange").textContent =
         qty > 1
-          ? `${rupee(Math.round(total / qty))}/unit${bulkDiscount < 1 ? " (batch discount applied!)" : ""} • Exact quote after file review`
-          : "Exact final quote confirmed after slicing your file";
+          ? `${weight} g × ₹${rate}/g (${mat.name}) = ${rupee(unitEst)}/unit × ${qty} • Final weight confirmed after slicing`
+          : `${weight} g × ₹${rate}/g (${mat.name}) • Exact weight & quote confirmed after slicing`;
     };
 
     ["qMaterial", "qQuality", "qWeight", "qQty", "qInfill"].forEach((id) => {
@@ -2066,7 +2065,7 @@
         ${smokePuffs}
         <div class="drift-car drift-car-left">${buildDriftCarSvg("#0ea5e9", "#7eeeff")}</div>
         <div class="drift-car drift-car-right">${buildDriftCarSvg("#f97316", "#fde68a")}</div>
-        <div class="vfx-badge boys">FOR THE BOYS</div>
+        <div class="vfx-badge boys">BOYZ' PICKS</div>
       `;
     } else {
       const petals = Array.from({ length: 22 }, (_, i) => {
@@ -2089,7 +2088,7 @@
         <div class="vfx-ribbon vfx-ribbon-left"></div>
         <div class="vfx-ribbon vfx-ribbon-right"></div>
         <div class="vfx-bloom-center">${petals}</div>
-        <div class="vfx-badge girlies">FOR THE GIRLIES</div>
+        <div class="vfx-badge girlies">GIRLS' PICK</div>
       `;
     }
 
@@ -2105,7 +2104,7 @@
   }
 
   function applyVibeMode(cat, triggerFx = false) {
-    const mode = cat === "For the Boys" ? "boys" : cat === "For the Girlies" ? "girlies" : "";
+    const mode = cat === "Boyz' Picks" ? "boys" : cat === "Girls' Pick" ? "girlies" : "";
     const sideProg = document.getElementById("vibeSideProgress");
     const iconEl = document.getElementById("vspIcon");
 

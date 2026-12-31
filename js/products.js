@@ -416,8 +416,8 @@ window.PRODUCTS = [
 
 window.CATEGORIES = [
   "All",
-  "For the Boys",
-  "For the Girlies",
+  "Boyz' Picks",
+  "Girls' Pick",
   "Desk & Tech",
   "Home Decor",
   "Miniatures & Toys",
@@ -432,13 +432,13 @@ window.CATEGORY_META = {
     subtitle: "Full studio catalog",
     image: "assets/prod-lamp.jpg",
   },
-  "For the Boys": {
-    short: "For the Boys",
+  "Boyz' Picks": {
+    short: "Boyz' Picks",
     subtitle: "Desk setups, tech & flexis",
     image: "assets/prod-headphone-stand.jpg",
   },
-  "For the Girlies": {
-    short: "For the Girlies",
+  "Girls' Pick": {
+    short: "Girls' Pick",
     subtitle: "Aesthetic decor & cute gifts",
     image: "assets/prod-planter.jpg",
   },

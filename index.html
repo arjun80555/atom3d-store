@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=atom3d-vibe-fx-1" />
+  <link rel="stylesheet" href="css/styles.css?v=atom3d-v2" />
 </head>
 <body>
   <!-- Top Announcement Strip -->
@@ -198,7 +198,7 @@
       </div>
     </section>
 
-    <!-- Curated Vibe Spotlight: For the Boys & For the Girlies -->
+    <!-- Curated Vibe Spotlight: Boyz' Picks & Girls' Pick -->
     <section class="vibe-section" aria-label="Shop by vibe" data-reveal>
       <div class="container">
         <div class="section-inline-head">
@@ -209,21 +209,21 @@
           <span class="vibe-sub-note">Pick your crowd &bull; Made in Chennai</span>
         </div>
         <div class="vibe-grid">
-          <button type="button" class="vibe-card vibe-boys" data-cat="For the Boys">
-            <img src="assets/prod-headphone-stand.jpg" alt="For the Boys 3D printed tech and desk gear" loading="lazy" />
+          <button type="button" class="vibe-card vibe-boys" data-cat="Boyz' Picks">
+            <img src="assets/prod-headphone-stand.jpg" alt="Boyz' Picks 3D printed tech and desk gear" loading="lazy" />
             <div class="vibe-overlay">
               <span class="vibe-pill">MEN &amp; DESK SETUPS</span>
-              <h3>For the Boys</h3>
+              <h3>Boyz' Picks</h3>
               <p>Tech stands, flexi dragons, camera mounts &amp; clean desk gear</p>
               <span class="vibe-cta">Shop picks &rarr; <small id="vibeCountBoys"></small></span>
             </div>
           </button>
 
-          <button type="button" class="vibe-card vibe-girlies" data-cat="For the Girlies">
-            <img src="assets/prod-planter.jpg" alt="For the Girlies aesthetic 3D printed decor and gifts" loading="lazy" />
+          <button type="button" class="vibe-card vibe-girlies" data-cat="Girls' Pick">
+            <img src="assets/prod-planter.jpg" alt="Girls' Pick aesthetic 3D printed decor and gifts" loading="lazy" />
             <div class="vibe-overlay">
               <span class="vibe-pill">WOMEN &amp; AESTHETICS</span>
-              <h3>For the Girlies</h3>
+              <h3>Girls' Pick</h3>
               <p>Glow lamps, ribbed planters, cute flexi keychains &amp; custom gifts</p>
               <span class="vibe-cta">Shop picks &rarr; <small id="vibeCountGirlies"></small></span>
             </div>
@@ -368,9 +368,9 @@
           <p>Found a design on <strong>Thingiverse, Printables, MakerWorld, Cults3D</strong>, or Google Drive — or have your own <code>.STL</code>, <code>.OBJ</code>, <code>.3MF</code>, or <code>.STEP</code> file? Send it to <strong><span data-config="businessName">ATOM3D</span></strong> and we’ll email/message your exact quote right to your provided contact.</p>
 
           <ul class="custom-features">
+            <li><strong>Simple Per-Gram Pricing:</strong> <strong>PLA Pro+ at ₹5/gram</strong> &bull; <strong>ABS at ₹8/gram</strong></li>
             <li><strong>Link or File Upload:</strong> Paste any public 3D model URL or attach a file directly (up to 8 MB)</li>
             <li><strong>Direct to Our Inbox:</strong> Every request arrives in our email with your model details &amp; contact info</li>
-            <li><strong>Fast Personal Quote:</strong> We slice your model, check printability, and send your exact ₹ quote</li>
             <li><strong>Flexible Payments:</strong> Pay in full via UPI or choose optional COD (₹<span data-config="codAdvanceFee">50</span> adv) once you approve the quote</li>
           </ul>
         </div>
@@ -430,14 +430,8 @@
               <select id="qQuality" name="quality"></select>
             </div>
             <div class="field">
-              <label for="qWeight">Est. Part Size / Weight</label>
-              <select id="qWeight" name="estimated_size">
-                <option value="25">Tiny — Keychain / Clip (~25 g)</option>
-                <option value="65" selected>Small — Phone Part / Bracket (~65 g)</option>
-                <option value="140">Medium — Organizer / Figurine (~140 g)</option>
-                <option value="280">Large — Lamp / Enclosure (~280 g)</option>
-                <option value="450">XL — Multi-Part Build (~450 g)</option>
-              </select>
+              <label for="qWeight">Est. Weight (grams)</label>
+              <input type="number" id="qWeight" name="estimated_size" min="1" max="5000" value="50" placeholder="e.g. 50" />
             </div>
             <div class="field">
               <label for="qQty">Quantity</label>
@@ -487,8 +481,8 @@
           <div class="quote-estimate-box">
             <div>
               <span class="est-label">Ballpark Estimate</span>
-              <strong class="est-price" id="qEstimatePrice">₹410</strong>
-              <small id="qEstimateRange">Exact quote emailed to your provided contact</small>
+              <strong class="est-price" id="qEstimatePrice">₹250</strong>
+              <small id="qEstimateRange">50 g &times; ₹5/g (PLA Pro+) &bull; Exact weight confirmed after slicing</small>
             </div>
             <button type="submit" class="btn btn-primary" id="qSubmitBtn">Send for Quote</button>
           </div>
@@ -760,8 +754,8 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="js/config.js?v=atom3d-vibe-fx-1"></script>
-  <script src="js/products.js?v=atom3d-vibe-fx-1"></script>
-  <script src="js/app.js?v=atom3d-vibe-fx-1"></script>
+  <script src="js/config.js?v=atom3d-v2"></script>
+  <script src="js/products.js?v=atom3d-v2"></script>
+  <script src="js/app.js?v=atom3d-v2"></script>
 </body>
 </html>

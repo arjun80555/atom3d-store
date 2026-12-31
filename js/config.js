@@ -31,22 +31,18 @@ window.STORE_CONFIG = {
     FREESHIP: { type: "shipping", value: 0, minOrder: 299, label: "Free delivery on ₹299+" },
   },
 
-  // Custom 3D Printing Quote Pricing Defaults (₹)
+  // Custom 3D Printing Quote Pricing (₹ per gram — exact rates)
   customPrint: {
-    baseSetupFee: 90,
-    ratePerGramBase: 4.5, // Base PLA ₹/g
+    baseSetupFee: 0,
+    ratePerGramBase: 5,
     materials: [
-      { id: "pla", name: "PLA Matte", multiplier: 1.0, note: "Best for decor, gifts & desk items" },
-      { id: "pla_plus", name: "PLA+ Tough", multiplier: 1.18, note: "Stronger everyday parts & toys" },
-      { id: "petg", name: "PETG Durable", multiplier: 1.35, note: "Heat & outdoor resistant mounts" },
-      { id: "tpu", name: "TPU Flexible", multiplier: 1.55, note: "Rubber-like grips, cases & dampers" },
-      { id: "abs", name: "ABS Engineering", multiplier: 1.45, note: "High heat resistance for enclosures" },
-      { id: "resin", name: "SLA Resin", multiplier: 2.1, note: "Ultra-smooth miniatures & jewelry" },
+      { id: "pla_pro_plus", name: "PLA Pro+", ratePerGram: 5, note: "₹5/g — Strong everyday parts, decor & gifts" },
+      { id: "abs", name: "ABS", ratePerGram: 8, note: "₹8/g — Heat & impact resistant engineering parts" },
     ],
     qualities: [
-      { id: "draft", name: "0.28 mm Draft", multiplier: 0.85, desc: "Fastest & economical" },
-      { id: "standard", name: "0.20 mm Standard", multiplier: 1.0, desc: "Balanced detail & value" },
-      { id: "fine", name: "0.12 mm Ultra Fine", multiplier: 1.35, desc: "Crispest surface finish" },
+      { id: "draft", name: "0.28 mm Draft", multiplier: 1.0, desc: "Fastest turnaround" },
+      { id: "standard", name: "0.20 mm Standard", multiplier: 1.0, desc: "Balanced detail & strength" },
+      { id: "fine", name: "0.12 mm Ultra Fine", multiplier: 1.0, desc: "Smoothest surface finish" },
     ],
     colors: [
       { name: "Matte Black", hex: "#1F1F1E" },
